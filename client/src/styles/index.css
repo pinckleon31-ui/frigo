@@ -1693,6 +1693,159 @@ html[data-theme='dark'] .stock-status.is-red {
   }
 }
 
+/* ---------- Notifications (cloche) ---------- */
+.notif {
+  position: relative;
+}
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  border: 2px solid var(--paper);
+  box-sizing: content-box;
+}
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(360px, calc(100vw - 30px));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  z-index: 45;
+  overflow: hidden;
+  animation: modal-in 0.16s;
+}
+.notif-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.notif-head b {
+  font-size: 13.5px;
+}
+.notif-head small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+.notif-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.notif-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border-radius: 9px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+.notif-item:hover {
+  background: var(--paper-2);
+  text-decoration: none;
+  color: inherit;
+}
+.notif-item.is-critical {
+  background: color-mix(in srgb, var(--coral-soft) 55%, transparent);
+}
+.notif-item.is-critical:hover {
+  background: var(--coral-soft);
+}
+.notif-icon {
+  font-size: 15px;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+.notif-body {
+  min-width: 0;
+}
+.notif-body b {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.notif-body small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 11px;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.notif-empty {
+  text-align: center;
+  padding: 26px 14px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.notif-empty span {
+  display: block;
+  font-size: 24px;
+  margin-bottom: 6px;
+}
+.notif-empty p {
+  margin: 0;
+}
+.notif-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--sage-dark);
+  background: var(--paper-2);
+  text-decoration: none;
+}
+.notif-footer:hover {
+  color: var(--sage);
+  text-decoration: none;
+}
+
+/* ---------- Bloc « stock initial » du formulaire ---------- */
+.initial-stock {
+  border: 1px dashed #cfe4d2;
+  background: color-mix(in srgb, var(--sage-soft) 45%, transparent);
+  border-radius: 10px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.initial-stock-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+}
+.initial-stock-title small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.initial-stock .form-two {
+  gap: 10px;
+}
+
 /* ---------- Drawer / responsive ---------- */
 .mobile-overlay {
   display: none;

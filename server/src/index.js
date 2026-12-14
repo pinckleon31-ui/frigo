@@ -12,6 +12,8 @@ import { seedLocations } from './db/seed.js';
 import healthRouter from './routes/health.js';
 import statsRouter from './routes/stats.js';
 import productsRouter from './routes/products.js';
+import alertsRouter from './routes/alerts.js';
+import locationsRouter from './routes/locations.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 // 1. Migrations puis seeds (structure des espaces)
@@ -39,6 +41,8 @@ app.use((req, res, next) => {
 app.use('/api/health', healthRouter);
 app.use('/api/stats', statsRouter);
 app.use('/api/products', productsRouter);
+app.use('/api/alerts', alertsRouter);
+app.use('/api/locations', locationsRouter);
 
 // 5. En production, sert le build du client si présent
 if (fs.existsSync(config.clientDist)) {

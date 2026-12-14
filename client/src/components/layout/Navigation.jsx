@@ -1,7 +1,101 @@
-import { NavLink, useLocation } from 'react-router-dom';
-import { Menu, Sun, Moon, ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink, useLocation, Link } from 'react-router-dom';
+import { Menu, Sun, Moon, ChevronRight, Bell, ArrowRight } from 'lucide-react';
 import { navGroups, findNavItem } from '../nav.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { apiGet } from '../../api/client.js';
+import { onDataChanged } from '../../utils/events.js';
+
+/** Cloche de notifications : alertes péremption + stock, dérivées des vraies données. */
+function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [alerts, setAlerts] = useState(null);
+  const wrapRef = useRef(null);
+
+  const load = useCallback(() => {
+    apiGet('/api/alerts')
+      .then(setAlerts)
+      .catch(() => {
+        /* la cloche reste discrète en cas d'erreur réseau */
+      });
+  }, []);
+
+  useEffect(load, [load]);
+  useEffect(() => onDataChanged(load), [load]);
+
+  // Fermeture au clic extérieur
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  const count = alerts?.counts.total ?? 0;
+  const items = alerts?.items ?? [];
+
+  return (
+    <div className="notif" ref={wrapRef}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={count > 0 ? `Alertes (${count} en cours)` : 'Alertes : aucune'}
+        onClick={() => {
+          setOpen((v) => !v);
+          load();
+        }}
+      >
+        <Bell size={17} />
+        {count > 0 && <span className="notif-badge">{count > 9 ? '9+' : count}</span>}
+      </button>
+
+      {open && (
+        <div className="notif-panel" role="dialog" aria-label="Alertes">
+          <div className="notif-head">
+            <b>Alertes</b>
+            <small>
+              {count === 0
+                ? 'tout va bien'
+                : `${count} en cours · ${alerts.counts.critical} critique${alerts.counts.critical > 1 ? 's' : ''}`}
+            </small>
+          </div>
+
+          <div className="notif-list">
+            {count === 0 ? (
+              <div className="notif-empty">
+                <span aria-hidden="true">🎉</span>
+                <p>Aucune alerte : stock suffisant, rien ne périme bientôt.</p>
+              </div>
+            ) : (
+              items.map((item) => (
+                <Link
+                  key={item.id}
+                  to="/stocks"
+                  className={`notif-item is-${item.severity}`}
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="notif-icon" aria-hidden="true">
+                    {item.icon}
+                  </span>
+                  <span className="notif-body">
+                    <b>{item.title}</b>
+                    <small>{item.message}</small>
+                  </span>
+                </Link>
+              ))
+            )}
+          </div>
+
+          <Link to="/alertes" className="notif-footer" onClick={() => setOpen(false)}>
+            Gérer toutes les alertes <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function BrandMark() {
   return (
@@ -111,6 +205,7 @@ export function Topbar({ onMenuClick }) {
         >
           <Menu size={19} />
         </button>
+        <NotificationBell />
         <ThemeButton />
         <NavLink to="/famille" className="top-avatar" title="Comptes familiaux" aria-label="Comptes familiaux">
           🏠

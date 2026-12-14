@@ -3,6 +3,7 @@ import { Search, Plus, Pencil, Trash2, X, Check, Layers } from 'lucide-react';
 import { apiGet, apiSend } from '../api/client.js';
 import { emojiFor, normalizeText } from '../utils/emoji.js';
 import { showToast } from '../utils/toast.js';
+import { notifyDataChanged } from '../utils/events.js';
 
 const EXPIRING_DAYS = 7;
 
@@ -49,10 +50,23 @@ function expiryBadge(iso) {
   return { text: formatDate(iso), cls: '' };
 }
 
-const EMPTY_FORM = { name: '', brand: '', category: '', unit: 'unité', min_threshold: 1, note: '' };
+const EMPTY_FORM = {
+  name: '',
+  brand: '',
+  category: '',
+  unit: 'unité',
+  min_threshold: 1,
+  note: '',
+  // Stock initial facultatif → crée un lot réel avec sa date de péremption
+  initial_quantity: '',
+  expiry_date: '',
+  location_id: '',
+  price: '',
+};
 
 export default function Stocks() {
   const [products, setProducts] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
@@ -71,6 +85,12 @@ export default function Stocks() {
   }, []);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    apiGet('/api/locations')
+      .then(setLocations)
+      .catch(() => setLocations([]));
+  }, []);
 
   // ---- Filtres (données réelles, calculs serveur déjà appliqués) ----
   const counts = useMemo(() => {
@@ -127,13 +147,18 @@ export default function Stocks() {
     try {
       if (modal.mode === 'create') {
         const created = await apiSend('/api/products', 'POST', form);
-        showToast(`${created.name} a été ajouté au stock.`);
+        showToast(
+          created.total_quantity > 0
+            ? `${created.name} a été ajouté au stock (${created.total_quantity} ${created.unit}).`
+            : `${created.name} a été ajouté au stock.`
+        );
       } else {
         const updated = await apiSend(`/api/products/${modal.product.id}`, 'PUT', form);
         showToast(`${updated.name} a été mis à jour.`);
       }
       setModal(null);
       load();
+      notifyDataChanged();
     } catch (e) {
       setFormError(e.message);
     }
@@ -145,6 +170,7 @@ export default function Stocks() {
       showToast(`${modal.product.name} a été retiré du stock.`);
       setModal(null);
       load();
+      notifyDataChanged();
     } catch (e) {
       setFormError(e.message);
     }
@@ -573,6 +599,66 @@ export default function Stocks() {
                       placeholder="Ex. ouvrir avant le…"
                     />
                   </label>
+
+                  {modal.mode === 'create' && (
+                    <div className="initial-stock">
+                      <div className="initial-stock-title">
+                        <span aria-hidden="true">📦</span>
+                        <b>Stock initial</b>
+                        <small>facultatif — crée un lot avec sa date de péremption</small>
+                      </div>
+                      <div className="form-two">
+                        <label>
+                          Quantité réellement en stock
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={modal.form.initial_quantity}
+                            onChange={(e) => setField('initial_quantity', e.target.value)}
+                            placeholder="0"
+                          />
+                        </label>
+                        <label>
+                          Emplacement
+                          <select
+                            value={modal.form.location_id}
+                            onChange={(e) => setField('location_id', e.target.value)}
+                          >
+                            <option value="">— choisir —</option>
+                            {locations.map((loc) => (
+                              <option key={loc.id} value={loc.id}>
+                                {loc.icon} {loc.name}
+                              </option>
+                            ))}
+                          </select>
+                          <small>Requis si quantité &gt; 0 (Frigo par défaut).</small>
+                        </label>
+                      </div>
+                      <div className="form-two">
+                        <label>
+                          Date de péremption
+                          <input
+                            type="date"
+                            value={modal.form.expiry_date}
+                            onChange={(e) => setField('expiry_date', e.target.value)}
+                          />
+                          <small>Déclenche une notification ⏰ dans les 7 jours.</small>
+                        </label>
+                        <label>
+                          Prix payé (facultatif)
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={modal.form.price}
+                            onChange={(e) => setField('price', e.target.value)}
+                            placeholder="Ex. 2,49"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  )}
 
                   {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
 

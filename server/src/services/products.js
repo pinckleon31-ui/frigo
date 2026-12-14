@@ -116,18 +116,78 @@ export function createProduct(data) {
   if (!name) throw httpError(400, 'Le nom du produit est obligatoire.');
   const threshold = parseThreshold(data.min_threshold);
 
-  const result = db.run(
-    `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    name,
-    clean(data.brand, TEXT_MAX),
-    clean(data.category, TEXT_MAX),
-    clean(data.unit, 40) || 'unité',
-    threshold,
-    clean(data.photo, 300),
-    clean(data.note, 500)
-  );
-  return getProduct(Number(result.lastInsertRowid));
+  // --- Stock initial facultatif (quantité + péremption + emplacement) ---
+  const initialQty =
+    data.initial_quantity === undefined || data.initial_quantity === null || data.initial_quantity === ''
+      ? 0
+      : parseQuantity(data.initial_quantity, 'La quantité');
+
+  let expiry = null;
+  if (data.expiry_date !== undefined && data.expiry_date !== null && String(data.expiry_date).trim() !== '') {
+    const s = String(data.expiry_date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(new Date(s + 'T00:00:00').getTime())) {
+      throw httpError(400, 'La date de péremption est invalide.');
+    }
+    expiry = s;
+  }
+
+  let price = null;
+  if (data.price !== undefined && data.price !== null && data.price !== '') {
+    price = parseQuantity(data.price, 'Le prix');
+  }
+
+  let locationId = null;
+  if (initialQty > 0) {
+    if (data.location_id) {
+      locationId = Number(data.location_id);
+      const loc = db.get('SELECT id FROM locations WHERE id = ?', locationId);
+      if (!loc) throw httpError(400, "Emplacement introuvable.");
+    } else {
+      const fallback = db.get('SELECT id FROM locations ORDER BY sort_order LIMIT 1');
+      locationId = fallback?.id ?? null;
+    }
+    if (!locationId) throw httpError(400, 'Aucun emplacement de stockage disponible.');
+  }
+
+  let productId;
+  db.transaction(() => {
+    const result = db.run(
+      `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      name,
+      clean(data.brand, TEXT_MAX),
+      clean(data.category, TEXT_MAX),
+      clean(data.unit, 40) || 'unité',
+      threshold,
+      clean(data.photo, 300),
+      clean(data.note, 500)
+    );
+    productId = Number(result.lastInsertRowid);
+
+    // Lot initial + mouvement d'achat (historique complet)
+    if (initialQty > 0) {
+      const lot = db.run(
+        `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date, price)
+         VALUES (?, ?, ?, ?, date('now'), ?, ?)`,
+        productId,
+        locationId,
+        initialQty,
+        clean(data.unit, 40) || 'unité',
+        expiry,
+        price
+      );
+      db.run(
+        `INSERT INTO movements (type, product_id, lot_id, quantity, to_location_id, note)
+         VALUES ('purchase', ?, ?, ?, ?, 'Ajout initial')`,
+        productId,
+        Number(lot.lastInsertRowid),
+        initialQty,
+        locationId
+      );
+    }
+  });
+
+  return getProduct(productId);
 }
 
 export function updateProduct(id, data) {

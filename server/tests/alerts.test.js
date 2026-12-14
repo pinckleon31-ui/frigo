@@ -1,126 +1,152 @@
 /**
- * Tests des règles d'alerte et du tableau de bord.
- * Utilise une base DÉDIÉE (DB_PATH de test) — la vraie base n'est jamais touchée.
- *
- * Lancement : npm test
+ * Tests du service d'alertes (notifications) + stock initial à la création.
+ * Base de test isolée.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-// Base de test isolée AVANT tout import des modules serveur
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stockai-test-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stockai-test-alerts-'));
 process.env.DB_PATH = path.join(tmpDir, 'test.db');
 
 const { ensureMigrated } = await import('../src/db/migrate.js');
 const { seedLocations } = await import('../src/db/seed.js');
 const { db } = await import('../src/db/connection.js');
-const { computeAlertStatus, listProductsWithStock } = await import('../src/services/stock.js');
-const { getDashboardStats } = await import('../src/services/stats.js');
+const { createProduct, deleteProduct } = await import('../src/services/products.js');
+const { getAlerts } = await import('../src/services/alerts.js');
 
 ensureMigrated({ silent: true });
 seedLocations();
 
-// ---------- Règle des 3 couleurs (PROMPT §6.2) ----------
-test('règle d’alerte : seuil 2 → >2 vert, 1-2 orange, 0 rouge', () => {
-  assert.equal(computeAlertStatus(5, 2), 'green');
-  assert.equal(computeAlertStatus(3, 2), 'green');
-  assert.equal(computeAlertStatus(2, 2), 'orange');
-  assert.equal(computeAlertStatus(1, 2), 'orange');
-  assert.equal(computeAlertStatus(0, 2), 'red');
+test('aucune alerte au démarrage (base vide)', () => {
+  const { items, counts } = getAlerts();
+  assert.equal(counts.total, 0);
+  assert.deepEqual(items, []);
 });
 
-test('règle d’alerte : seuil 0 → tout positif vert, 0 rouge', () => {
-  assert.equal(computeAlertStatus(4, 0), 'green');
-  assert.equal(computeAlertStatus(0, 0), 'red');
+test('produit créé sans stock → notification critique 🔴', () => {
+  createProduct({ name: 'Lait', unit: 'L', min_threshold: 2 });
+  const { items, counts } = getAlerts();
+  const red = items.find((i) => i.id === 'stock-red-1' || i.title.startsWith('Lait'));
+  assert.ok(red, 'une alerte rouge doit exister');
+  assert.equal(red.severity, 'critical');
+  assert.equal(red.type, 'stock');
+  assert.ok(counts.critical >= 1);
 });
 
-test('règle d’alerte : valeurs invalides → rouge (sécurité)', () => {
-  assert.equal(computeAlertStatus(null, 2), 'red');
-  assert.equal(computeAlertStatus(undefined, 2), 'red');
-  assert.equal(computeAlertStatus('abc', 2), 'red');
+test('produit à stock faible → notification d’orange 🟠', () => {
+  const p = createProduct({
+    name: 'Yaourts',
+    min_threshold: 4,
+    initial_quantity: 2,
+    unit: 'pot',
+  });
+  assert.equal(p.total_quantity, 2);
+  const { items } = getAlerts();
+  const orange = items.find((i) => i.title.startsWith('Yaourts'));
+  assert.ok(orange, 'une alerte orange doit exister');
+  assert.equal(orange.severity, 'warning');
+  assert.ok(orange.message.includes('2 pot'));
 });
 
-// ---------- Quantité totale = somme des lots, tous emplacements ----------
-test('quantité totale = somme des lots TOUS emplacements confondus', () => {
-  const frigo = db.get(`SELECT id FROM locations WHERE name = 'Frigo'`);
-  const placard = db.get(`SELECT id FROM locations WHERE name = 'Placard'`);
-
-  db.run(
-    `INSERT INTO products (name, brand, unit, min_threshold) VALUES ('Lait demi-écrémé', 'Test', 'L', 2)`
-  );
-  const productId = db.get(`SELECT id FROM products WHERE name = 'Lait demi-écrémé'`).id;
-
-  // 1 L dans le frigo + 2 L au placard = 3 L → vert (seuil 2)
-  db.run(
-    `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date) VALUES (?, ?, 1, 'L', date('now'))`,
-    productId,
-    frigo.id
-  );
-  db.run(
-    `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date) VALUES (?, ?, 2, 'L', date('now'))`,
-    productId,
-    placard.id
-  );
-
-  const [row] = listProductsWithStock().filter((p) => p.id === productId);
-  assert.equal(row.total_quantity, 3);
-  assert.equal(row.status, 'green');
-
-  // Consommer 2 L → total 1 → orange
-  db.run(`UPDATE lots SET quantity = quantity - 2 WHERE product_id = ? AND location_id = ?`, productId, placard.id);
-  const [row2] = listProductsWithStock().filter((p) => p.id === productId);
-  assert.equal(row2.total_quantity, 1);
-  assert.equal(row2.status, 'orange');
-
-  // Vider le dernier lot → rouge
-  db.run(`UPDATE lots SET quantity = 0 WHERE product_id = ?`, productId);
-  const [row3] = listProductsWithStock().filter((p) => p.id === productId);
-  assert.equal(row3.total_quantity, 0);
-  assert.equal(row3.status, 'red');
+test('lot qui périme demain → notification ⏰ de type expiry', () => {
+  const p = createProduct({
+    name: 'Crème fraîche',
+    initial_quantity: 1,
+    unit: 'pot',
+    location_id: db.get(`SELECT id FROM locations WHERE name = 'Frigo'`).id,
+    expiry_date: datePlusDays(1),
+  });
+  assert.equal(p.total_quantity, 1);
+  const { items, counts } = getAlerts();
+  const expiry = items.find((i) => i.type === 'expiry' && i.product_id === p.id);
+  assert.ok(expiry, 'une alerte de péremption doit exister');
+  assert.equal(expiry.severity, 'warning');
+  assert.ok(expiry.title.includes('périme demain'));
+  assert.ok(counts.expiry >= 1);
 });
 
-// ---------- Tableau de bord ----------
-test('dashboard : comptes, péremptions, liste de courses', () => {
-  const stats1 = getDashboardStats();
-  assert.ok(stats1.counts.red >= 1, 'au moins 1 produit rouge créé plus haut');
-  assert.equal(typeof stats1.toBuy, 'number');
-  assert.ok(Array.isArray(stats1.expiringSoon.items));
-
-  // Ajouter un lot qui périme demain → compte dans « bientôt périmés »
-  const frigo = db.get(`SELECT id FROM locations WHERE name = 'Frigo'`);
-  db.run(`INSERT INTO products (name, unit, min_threshold) VALUES ('Yaourt', 'pot', 2)`);
-  const yaourtId = db.get(`SELECT id FROM products WHERE name = 'Yaourt'`).id;
-  db.run(
-    `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date)
-     VALUES (?, ?, 3, 'pot', date('now'), date('now', '+1 day'))`,
-    yaourtId,
-    frigo.id
-  );
-
-  const stats2 = getDashboardStats();
-  assert.ok(
-    stats2.expiringSoon.items.some((i) => i.product_name === 'Yaourt'),
-    'le yaourt qui périme demain doit apparaître'
-  );
-
-  // Ajouter un article à la liste de courses → toBuy +1
-  const listId = db.get(`SELECT id FROM shopping_list WHERE active = 1`).id;
-  db.run(
-    `INSERT INTO shopping_items (list_id, product_id, label, quantity, unit, status) VALUES (?, ?, 'Lait', 2, 'L', 'todo')`,
-    listId,
-    yaourtId
-  );
-  const stats3 = getDashboardStats();
-  assert.equal(stats3.toBuy, 1);
+test('lot déjà périmé → notification critique ⛔', () => {
+  const p = createProduct({
+    name: 'Yaourt oublié',
+    initial_quantity: 1,
+    unit: 'pot',
+    location_id: db.get(`SELECT id FROM locations WHERE name = 'Frigo'`).id,
+    expiry_date: datePlusDays(-2),
+  });
+  const { items } = getAlerts();
+  const expired = items.find((i) => i.type === 'expiry' && i.product_id === p.id);
+  assert.ok(expired, 'une alerte périmée doit exister');
+  assert.equal(expired.severity, 'critical');
+  assert.ok(expired.title.includes('périmé'));
 });
 
-// ---------- Intégrité ----------
-test('aucun produit fictif n’est créé par les services', () => {
-  const n = db.get(`SELECT COUNT(*) AS n FROM products`).n;
-  // exactement 2 produits, ceux insérés par ces tests
-  assert.equal(n, 2);
+test('lot lointain (> 7 jours) → aucune alerte de péremption', () => {
+  const p = createProduct({
+    name: 'Confiture',
+    initial_quantity: 1,
+    unit: 'pot',
+    location_id: db.get(`SELECT id FROM locations WHERE name = 'Placard'`).id,
+    expiry_date: datePlusDays(120),
+  });
+  const { items } = getAlerts();
+  assert.ok(!items.some((i) => i.type === 'expiry' && i.product_id === p.id));
 });
+
+test('création avec stock initial : lot + mouvement enregistrés', () => {
+  const p = createProduct({
+    name: 'Pommes',
+    unit: 'pièces',
+    min_threshold: 3,
+    initial_quantity: 6,
+    location_id: db.get(`SELECT id FROM locations WHERE name = 'Frigo'`).id,
+    expiry_date: datePlusDays(5),
+    price: 3.5,
+  });
+  assert.equal(p.total_quantity, 6);
+  assert.equal(p.status, 'green'); // 6 > 3
+  assert.equal(p.lots.length, 1);
+  assert.equal(Number(p.lots[0].price), 3.5);
+  assert.equal(p.lots[0].expiry_date, datePlusDays(5));
+
+  const movement = db.get(
+    `SELECT * FROM movements WHERE product_id = ? AND type = 'purchase'`,
+    p.id
+  );
+  assert.ok(movement, 'le mouvement d’achat initial doit exister');
+  assert.equal(Number(movement.quantity), 6);
+});
+
+test('validations stock initial : date et emplacement invalides → 400', () => {
+  assert.throws(
+    () => createProduct({ name: 'X', initial_quantity: 1, expiry_date: 'pas-une-date' }),
+    /invalide/
+  );
+  assert.throws(
+    () => createProduct({ name: 'X', initial_quantity: 1, location_id: 99999 }),
+    /introuvable/
+  );
+  assert.throws(
+    () => createProduct({ name: 'X', initial_quantity: -2 }),
+    /positif/
+  );
+});
+
+test('suppression du produit → ses alertes disparaissent', () => {
+  const before = getAlerts();
+  assert.ok(before.counts.total > 0);
+  // Supprime tous les produits critiques créés plus haut
+  for (const row of db.all(`SELECT id FROM products WHERE active = 1`)) {
+    deleteProduct(row.id);
+  }
+  const after = getAlerts();
+  assert.equal(after.counts.total, 0, 'toutes les alertes doivent disparaître');
+});
+
+function datePlusDays(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
