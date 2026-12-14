@@ -5,6 +5,7 @@
 import { db } from '../db/connection.js';
 import { computeAlertStatus } from './stock.js';
 import { httpError } from '../middleware/error.js';
+import { estimatedExpiry } from './shelf.js';
 
 const NAME_MAX = 120;
 const TEXT_MAX = 200;
@@ -54,7 +55,7 @@ function locationsByProduct() {
 /** Tous les produits actifs + quantités, statut et péremption calculés serveur. */
 export function listProducts() {
   const rows = db.all(`
-    SELECT p.id, p.name, p.brand, p.category, p.unit, p.min_threshold, p.photo, p.note,
+    SELECT p.id, p.name, p.brand, p.category, p.unit, p.min_threshold, p.photo, p.note, p.unit_size,
            COALESCE(SUM(CASE WHEN l.quantity > 0 THEN l.quantity ELSE 0 END), 0) AS total_quantity,
            MIN(CASE WHEN l.quantity > 0 THEN l.expiry_date END) AS earliest_expiry
     FROM products p
@@ -76,6 +77,7 @@ export function listProducts() {
       min_threshold: threshold,
       photo: r.photo,
       note: r.note,
+      unit_size: r.unit_size,
       total_quantity: total,
       earliest_expiry: r.earliest_expiry ?? null,
       locations: locations.get(r.id) ?? [],
@@ -147,6 +149,14 @@ export function createProduct(data) {
     price = parseQuantity(data.price, 'Le prix');
   }
 
+  // Pas de date saisie → date ESTIMÉE selon la catégorie
+  // (le lot reste surveillé par les alertes de péremption)
+  let expiryEstimated = 0;
+  if (initialQty > 0 && !expiry) {
+    expiry = estimatedExpiry(clean(data.category, 60)).date;
+    expiryEstimated = 1;
+  }
+
   let locationId = null;
   if (initialQty > 0) {
     if (data.location_id) {
@@ -163,29 +173,31 @@ export function createProduct(data) {
   let productId;
   db.transaction(() => {
     const result = db.run(
-      `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note, unit_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       name,
       clean(data.brand, TEXT_MAX),
       clean(data.category, TEXT_MAX),
       clean(data.unit, 40) || 'unité',
       threshold,
       clean(data.photo, 300),
-      clean(data.note, 500)
+      clean(data.note, 500),
+      clean(data.unit_size, 40)
     );
     productId = Number(result.lastInsertRowid);
 
     // Lot initial + mouvement d'achat (historique complet)
     if (initialQty > 0) {
       const lot = db.run(
-        `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date, price)
-         VALUES (?, ?, ?, ?, date('now'), ?, ?)`,
+        `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date, price, expiry_estimated)
+         VALUES (?, ?, ?, ?, date('now'), ?, ?, ?)`,
         productId,
         locationId,
         initialQty,
         clean(data.unit, 40) || 'unité',
         expiry,
-        price
+        price,
+        expiryEstimated
       );
       db.run(
         `INSERT INTO movements (type, product_id, lot_id, quantity, to_location_id, note)
@@ -215,7 +227,7 @@ export function updateProduct(id, data) {
   db.run(
     `UPDATE products
      SET name = ?, brand = ?, category = ?, unit = ?, min_threshold = ?,
-         photo = ?, note = ?, updated_at = datetime('now')
+         photo = ?, note = ?, unit_size = ?, updated_at = datetime('now')
      WHERE id = ?`,
     name,
     data.brand !== undefined ? clean(data.brand, TEXT_MAX) : existing.brand,
@@ -224,6 +236,7 @@ export function updateProduct(id, data) {
     threshold,
     data.photo !== undefined ? clean(data.photo, 300) : existing.photo,
     data.note !== undefined ? clean(data.note, 500) : existing.note,
+    data.unit_size !== undefined ? clean(data.unit_size, 40) : existing.unit_size,
     id
   );
   return getProduct(id);

@@ -2301,3 +2301,7 @@ html[data-theme='dark'] .stock-status.is-red {
   padding: 7px 9px; font-size: 14px; font-weight: 700; font-family: inherit; text-align: center; color: var(--ink);
 }
 .quick-hint { flex: 1; min-width: 180px; font-size: 11px; color: var(--sage-dark); opacity: .85; line-height: 1.4; }
+
+/* ---------- Contenance par unité ---------- */
+.stock-qty { display: flex; flex-direction: column; gap: 2px; }
+.unit-size { font-size: 10.5px; color: var(--ink-soft); font-weight: 600; }

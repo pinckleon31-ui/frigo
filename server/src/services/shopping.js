@@ -6,6 +6,7 @@
  *    à partir des vrais mouvements, pour générer la liste automatiquement.
  */
 import { db } from '../db/connection.js';
+import { estimatedExpiry, defaultLocation } from './shelf.js';
 import { httpError } from '../middleware/error.js';
 import { computeAlertStatus } from './stock.js';
 import { getProduct } from './products.js';
@@ -233,31 +234,6 @@ export function removeItem(id, status = 'declined') {
  * Validation d'un achat → crée le lot + historise, puis passe l'article
  * à « acheté ». AUCUNE écriture avant cette validation.
  */
-/**
- * Durées de conservation par défaut (jours) selon la catégorie —
- * utilisées quand aucune date n'est saisie : le produit est JAMAIS
- * laissé sans surveillance de péremption.
- */
-const DEFAULT_SHELF_DAYS = { frais: 7, 'produits frais': 7, épicerie: 180, epicerie: 180 };
-const FALLBACK_SHELF_DAYS = 30;
-
-/** Emplacement par défaut selon la catégorie (Frais → frigo, sinon épicerie). */
-function defaultLocation(category) {
-  const cat = String(category ?? '').toLowerCase();
-  const want = /frais|lait|viande|poisson|dessert/.test(cat) ? /frigo|réfrigé/i : /placard|armoire|cave|épicerie|réserve/i;
-  const all = db.all('SELECT * FROM locations ORDER BY sort_order');
-  if (all.length === 0) return null;
-  return all.find((l) => want.test(l.name)) ?? all[0];
-}
-
-/** Date de péremption estimée : achat + durée par défaut de la catégorie. */
-function estimatedExpiry(category) {
-  const days =
-    DEFAULT_SHELF_DAYS[String(category ?? '').trim().toLowerCase()] ?? FALLBACK_SHELF_DAYS;
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return { date: d.toISOString().slice(0, 10), days };
-}
 
 export function markBought(id, { quantity, expiry_date, location_id, price }) {
   const item = getItem(Number(id));
@@ -277,7 +253,7 @@ export function markBought(id, { quantity, expiry_date, location_id, price }) {
     const cat = item.product_id
       ? db.get('SELECT category FROM products WHERE id = ?', item.product_id)?.category
       : null;
-    loc = defaultLocation(cat);
+    loc = defaultLocation(cat, db.all('SELECT * FROM locations ORDER BY sort_order'));
     if (!loc) throw httpError(400, "L'emplacement de rangement est obligatoire.");
   }
 
@@ -320,14 +296,15 @@ export function markBought(id, { quantity, expiry_date, location_id, price }) {
 
     const product = db.get('SELECT * FROM products WHERE id = ?', productId);
     const lot = db.run(
-      `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date, price)
-       VALUES (?, ?, ?, ?, date('now'), ?, ?)`,
+      `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date, price, expiry_estimated)
+       VALUES (?, ?, ?, ?, date('now'), ?, ?, ?)`,
       productId,
       loc.id,
       qty,
       product.unit,
       expiry,
-      priceVal
+      priceVal,
+      expiry_estimated ? 1 : 0
     );
     db.run(
       `INSERT INTO movements (type, product_id, lot_id, quantity, to_location_id, note)

@@ -55,6 +55,7 @@ const EMPTY_FORM = {
   brand: '',
   category: '',
   unit: 'unité',
+  unit_size: '',
   min_threshold: 1,
   note: '',
   // Stock initial facultatif → crée un lot réel avec sa date de péremption
@@ -196,6 +197,7 @@ export default function Stocks() {
         brand: product.brand ?? '',
         category: product.category ?? '',
         unit: product.unit,
+        unit_size: product.unit_size ?? '',
         min_threshold: product.min_threshold,
         note: product.note ?? '',
       },
@@ -351,6 +353,7 @@ export default function Stocks() {
                       <strong>
                         {p.total_quantity} {p.unit}
                       </strong>
+                      {p.unit_size && <small className="unit-size">{p.total_quantity} × {p.unit_size}</small>}
                     </span>
                     <span className="muted stock-loc">
                       {p.locations.length === 0
@@ -454,6 +457,7 @@ export default function Stocks() {
                     <span>Quantité totale</span>
                     <b>
                       {modal.product.total_quantity} {modal.product.unit}
+                      {modal.product.unit_size ? ` · ${modal.product.total_quantity} × ${modal.product.unit_size}` : ''}
                     </b>
                   </div>
                   <div className="detail-cell">
@@ -499,6 +503,7 @@ export default function Stocks() {
                               </b>
                               <small>
                                 {lot.location_name} · acheté le {formatDate(lot.purchase_date)}
+                                {lot.expiry_estimated ? ' · 📅 date estimée' : ''}
                                 {lot.price ? ` · ${Number(lot.price).toFixed(2)} €` : ''}
                               </small>
                             </div>
@@ -814,6 +819,14 @@ export default function Stocks() {
                       </small>
                     </label>
                   </div>
+                  <label>
+                    Contenance ou poids par unité
+                    <input
+                      value={modal.form.unit_size}
+                      onChange={(e) => setField('unit_size', e.target.value)}
+                      placeholder="Ex. 120 g, 1,5 L, 250 g — facultatif"
+                    />
+                  </label>
                   <label>
                     Note (facultatif)
                     <textarea
