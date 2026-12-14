@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, Plus, Pencil, Trash2, X, Check, Layers } from 'lucide-react';
+import { Search, Plus, Pencil, Trash2, X, Check, Layers, ArrowLeftRight, Utensils } from 'lucide-react';
 import { apiGet, apiSend } from '../api/client.js';
 import { emojiFor, normalizeText } from '../utils/emoji.js';
 import { showToast } from '../utils/toast.js';
@@ -325,6 +325,7 @@ export default function Stocks() {
                 <span>EMPLACEMENT</span>
                 <span>PÉREMPTION</span>
                 <span>ÉTAT</span>
+                <span aria-label="Action" />
               </div>
               {visible.map((p) => {
                 const badge = expiryBadge(p.earliest_expiry);
@@ -363,6 +364,24 @@ export default function Stocks() {
                       <i className={`dot ${p.status === 'green' ? '' : p.status === 'orange' ? 'soon' : 'urgent'}`} />
                       {STATUS_LABEL[p.status]}
                     </span>
+                    <button
+                      type="button"
+                      className="icon-button small use-btn"
+                      title={`J’ai utilisé de ${p.name} — consommer une quantité`}
+                      aria-label={`J’ai utilisé de ${p.name}`}
+                      disabled={p.total_quantity <= 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setFormError(null);
+                        setModal({
+                          mode: 'use',
+                          product: p,
+                          useQty: 1,
+                        });
+                      }}
+                    >
+                      <Utensils size={14} />
+                    </button>
                   </div>
                 );
               })}
@@ -405,6 +424,29 @@ export default function Stocks() {
                         ? '🟠 Stock faible'
                         : '🔴 Stock critique'}
                   </span>
+                  <div className="detail-actions">
+                    <button type="button" className="secondary-button" onClick={() => openEdit(modal.product)}>
+                      <Pencil size={14} /> Modifier
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={modal.product.locations.length === 0}
+                      onClick={() =>
+                        setModal({
+                          ...modal,
+                          mode: 'move',
+                          moveForm: {
+                            from_location_id: modal.product.locations[0]?.id ?? '',
+                            to_location_id: '',
+                            quantity: modal.product.locations[0]?.quantity ?? '',
+                          },
+                        })
+                      }
+                    >
+                      <ArrowLeftRight size={14} /> Déplacer
+                    </button>
+                  </div>
                 </div>
 
                 <div className="detail-grid">
@@ -495,6 +537,188 @@ export default function Stocks() {
                     </>
                   )}
                 </div>
+              </>
+            )}
+
+            {/* ---------- J'ai utilisé : consommation rapide ---------- */}
+            {modal.mode === 'use' && (
+              <>
+                <button type="button" className="modal-close" onClick={() => setModal(null)} aria-label="Fermer">
+                  <X size={18} />
+                </button>
+                <div className="modal-heading">
+                  <span className="create-orb" aria-hidden="true">
+                    <Utensils size={18} />
+                  </span>
+                  <div>
+                    <div className="eyebrow sage-text">J’AI UTILISÉ</div>
+                    <h2>{modal.product.name}</h2>
+                    <p>
+                      Stock actuel : <b>{modal.product.total_quantity} {modal.product.unit}</b> — le lot le plus proche
+                      de péremption sera consommé en premier.
+                    </p>
+                  </div>
+                </div>
+                <form
+                  className="move-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setFormError(null);
+                    try {
+                      const r = await apiSend('/api/moves/consume', 'POST', {
+                        product_id: modal.product.id,
+                        quantity: modal.useQty,
+                      });
+                      showToast(`${r.consumed} ${r.unit ?? modal.product.unit} consommé(s) : ${r.product}.`);
+                      setModal(null);
+                      load();
+                      notifyDataChanged();
+                    } catch (err) {
+                      setFormError(err.message);
+                    }
+                  }}
+                >
+                  <label>
+                    Quantité utilisée ({modal.product.unit})
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      max={modal.product.total_quantity}
+                      required
+                      autoFocus
+                      value={modal.useQty}
+                      onChange={(e) => setModal({ ...modal, useQty: e.target.value })}
+                    />
+                  </label>
+                  {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
+                  <div className="form-actions">
+                    <button type="button" className="secondary-button" onClick={() => setModal(null)}>
+                      Annuler
+                    </button>
+                    <button type="submit" className="primary-button">
+                      <Check size={15} /> Confirmer la consommation
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+
+            {/* ---------- Déplacement depuis la fiche produit ---------- */}
+            {modal.mode === 'move' && (
+              <>
+                <button type="button" className="modal-close" onClick={() => setModal(null)} aria-label="Fermer">
+                  <X size={18} />
+                </button>
+                <div className="modal-heading">
+                  <span className="create-orb" aria-hidden="true">
+                    <ArrowLeftRight size={18} />
+                  </span>
+                  <div>
+                    <div className="eyebrow sage-text">DÉPLACER</div>
+                    <h2>{modal.product.name}</h2>
+                    <p>Les dates de péremption de chaque lot sont préservées.</p>
+                  </div>
+                </div>
+
+                <form
+                  className="move-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setFormError(null);
+                    const f = modal.moveForm;
+                    if (!f.from_location_id || !f.to_location_id) {
+                      setFormError('Choisissez le départ et la destination.');
+                      return;
+                    }
+                    if (f.from_location_id === f.to_location_id) {
+                      setFormError('Le départ et la destination doivent différer.');
+                      return;
+                    }
+                    try {
+                      const r = await apiSend('/api/moves/move', 'POST', {
+                        product_id: modal.product.id,
+                        from_location_id: f.from_location_id,
+                        to_location_id: f.to_location_id,
+                        quantity: f.quantity,
+                      });
+                      showToast(`${r.quantity ?? r.moved} ${modal.product.unit} déplacé(s) vers ${r.to}.`);
+                      const fresh = await apiGet(`/api/products/${modal.product.id}`);
+                      setModal({ mode: 'detail', product: fresh, confirmDelete: false });
+                      load();
+                      notifyDataChanged();
+                    } catch (err) {
+                      setFormError(err.message);
+                    }
+                  }}
+                >
+                  <label>
+                    Depuis
+                    <select
+                      value={modal.moveForm.from_location_id}
+                      onChange={(e) => {
+                        const loc = modal.product.locations.find((l) => String(l.id) === e.target.value);
+                        setModal({
+                          ...modal,
+                          moveForm: {
+                            ...modal.moveForm,
+                            from_location_id: e.target.value,
+                            quantity: loc?.quantity ?? '',
+                            to_location_id:
+                              modal.moveForm.to_location_id === e.target.value ? '' : modal.moveForm.to_location_id,
+                          },
+                        });
+                      }}
+                    >
+                      {modal.product.locations.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.icon} {l.name} — {l.quantity} {modal.product.unit}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Quantité à déplacer
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      required
+                      value={modal.moveForm.quantity}
+                      onChange={(e) =>
+                        setModal({ ...modal, moveForm: { ...modal.moveForm, quantity: e.target.value } })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Vers
+                    <select
+                      required
+                      value={modal.moveForm.to_location_id}
+                      onChange={(e) =>
+                        setModal({ ...modal, moveForm: { ...modal.moveForm, to_location_id: e.target.value } })
+                      }
+                    >
+                      <option value="">— choisir —</option>
+                      {locations
+                        .filter((l) => String(l.id) !== String(modal.moveForm.from_location_id))
+                        .map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.icon} {l.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
+                  <div className="form-actions">
+                    <button type="button" className="secondary-button" onClick={() => setModal({ ...modal, mode: 'detail' })}>
+                      Annuler
+                    </button>
+                    <button type="submit" className="primary-button">
+                      <ArrowLeftRight size={15} /> Déplacer
+                    </button>
+                  </div>
+                </form>
               </>
             )}
 

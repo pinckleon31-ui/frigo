@@ -33,19 +33,20 @@ function parseQuantity(value, field) {
   return n;
 }
 
-/** Localisations encore actives par produit (quantité > 0). */
+/** Localisations encore actives par produit (quantité > 0, avec id et quantité). */
 function locationsByProduct() {
   const rows = db.all(`
-    SELECT l.product_id, loc.name, loc.icon
+    SELECT l.product_id, loc.id, loc.name, loc.icon, SUM(l.quantity) AS quantity
     FROM lots l
     JOIN locations loc ON loc.id = l.location_id
     WHERE l.quantity > 0
+    GROUP BY l.product_id, loc.id
+    ORDER BY loc.sort_order
   `);
   const map = new Map();
   for (const r of rows) {
     if (!map.has(r.product_id)) map.set(r.product_id, []);
-    const list = map.get(r.product_id);
-    if (!list.some((x) => x.name === r.name)) list.push({ name: r.name, icon: r.icon });
+    map.get(r.product_id).push({ id: r.id, name: r.name, icon: r.icon, quantity: Number(r.quantity) });
   }
   return map;
 }
@@ -101,12 +102,22 @@ export function getProduct(id) {
   );
 
   const total = lots.reduce((sum, l) => sum + Number(l.quantity), 0);
+  // Résumé des emplacements (id + quantité) pour le déplacement depuis la fiche
+  const locMap = new Map();
+  for (const l of lots) {
+    const e = locMap.get(l.location_id) ?? {
+      id: l.location_id, name: l.location_name, icon: l.location_icon, quantity: 0,
+    };
+    e.quantity += Number(l.quantity);
+    locMap.set(l.location_id, e);
+  }
   return {
     ...p,
     min_threshold: Number(p.min_threshold),
     total_quantity: total,
     status: computeAlertStatus(total, p.min_threshold),
     earliest_expiry: lots.find((l) => l.expiry_date)?.expiry_date ?? null,
+    locations: [...locMap.values()],
     lots,
   };
 }
