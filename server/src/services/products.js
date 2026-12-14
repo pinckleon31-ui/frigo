@@ -94,6 +94,7 @@ export function getProduct(id) {
   const lots = db.all(
     `
     SELECT l.id, l.quantity, l.unit, l.purchase_date, l.expiry_date, l.price, l.note,
+           l.expiry_estimated,
            loc.id AS location_id, loc.name AS location_name, loc.icon AS location_icon
     FROM lots l
     JOIN locations loc ON loc.id = l.location_id

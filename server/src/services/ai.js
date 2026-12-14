@@ -65,7 +65,11 @@ function buildContext() {
   const constraints = householdConstraints();
   const alerts = getAlerts();
   const shopping = getShoppingList();
-  return { products, constraints, alerts, shopping };
+  // Produits à manger vite (péremptions proches) — priorité de l'IA
+  const expiring = alerts.items
+    .filter((i) => i.type === 'expiry')
+    .map((i) => ({ title: i.title, message: i.message }));
+  return { products, constraints, alerts, shopping, expiring };
 }
 
 function contextText(ctx) {
@@ -184,23 +188,60 @@ export async function generateRecipes(params = {}) {
   if (!status.connected) {
     throw httpError(503, 'IA hors ligne : la génération de recettes nécessite Ollama.');
   }
+
+  const servings = Math.min(12, Math.max(1, Number(params.servings) || 4));
+  const moment = ['matin', 'midi', 'soir'].includes(params.moment) ? params.moment : 'soir';
+  const hunger = ['normal', 'faim'].includes(params.hunger) ? params.hunger : 'normal';
+  const budget = ['€', '€€', '€€€'].includes(params.budget) ? params.budget : '€€';
+
   const ctx = buildContext();
+  const { listProductsWithStock } = await import('./stock.js');
+
+  // ---- Stock avec urgence péremption (« à manger vite » d'abord) ----
+  const urgency = new Map();
+  for (const e of ctx.expiring) urgency.set(e.title.split(' périme')[0].toLowerCase(), e.title);
+  const stockLines = listProductsWithStock().map((p) => {
+    const days = p.earliest_expiry
+      ? Math.round((new Date(p.earliest_expiry) - new Date()) / 86400000)
+      : null;
+    const flag = days !== null && days <= 3 ? ' ⚠À MANGER VITE' : days !== null && days <= 7 ? ' (péremption proche)' : '';
+    return `- ${p.name} : ${p.total_quantity} ${p.unit} en stock${flag}`;
+  });
+
+  const household = ctx.constraints.members.map(
+    (m) =>
+      `- ${m.name} (${m.role}) : allergies=${m.allergies.join(', ') || 'aucune'} ; intolérances=${m.intolerances.join(', ') || 'aucune'} ; aime=${m.likes.join(', ') || '-'} ; déteste=${m.dislikes.join(', ') || '-'}`
+  );
+
+  const system =
+    'Tu es le chef créatif du foyer, dans une cuisine familiale française. ' +
+    'INVENTE des recettes originales : ne récite jamais un catalogue, crée des noms, des compositions et des instructions qui te sont propres. ' +
+    'Réponds UNIQUEMENT avec ce JSON : {"recipes":[{"title":"nom inventé","subtitle":"phrase courte","time":30,"prep":10,"cook":20,"difficulty":"Facile","servings":' + servings + ',"calories":450,"protein":20,"cost":2.5,"allergens":[],"icon":"🍽️","tags":["tag1"],"ingredients":[{"name":"nom produit du stock ou classique","amount":2,"unit":"pièce"}],"instructions":["étape précise 1","étape précise 2","étape précise 3"]}]} ' +
+    'RÈGLES : 3 recettes maximum ; ingrédients en quantités pour ' + servings + ' personnes ; ' +
+    'temps total réaliste (prep + cook ≤ time) ; instructions en 4 à 6 étapes concrètes et détaillées ; ' +
+    'en priorité ce qui est signalé ⚠À MANGER VITE puis le reste du stock, sinon des ingrédients courants ; ' +
+    'zéro allergène présent dans les allergies du foyer ; respecte les goûts et anti-goûts ; ' +
+    'budget respecté ; moment = ' + moment + ' ; niveau de faim = ' + hunger + ' (faim → recette généreuse et rassasiante).';
+
+  const user = [
+    'PARAMÈTRES : personnes=' + servings + ', moment=' + moment + ', faim=' + hunger + ', budget=' + budget,
+    '',
+    'STOCK RÉEL (à utiliser en priorité) :',
+    ...stockLines,
+    '',
+    'PROFIL DU FOYER (contraintes absolues + préférences) :',
+    ...(household.length ? household : ['- Aucun membre enregistré.']),
+  ].join('\n');
+
   const data = await ollama('/api/chat', {
     model: config.ollamaModel,
     stream: false,
     format: 'json',
     messages: [
-      {
-        role: 'system',
-        content:
-          'Tu es un chef familial français. Réponds UNIQUEMENT JSON : {"recipes":[{"id":"slug","title":"…","subtitle":"…","time":30,"prep":10,"cook":20,"difficulty":"Facile","servings":4,"calories":400,"protein":18,"cost":2.5,"allergens":["Lait"],"icon":"🍽️","tags":["…"],"ingredients":[{"name":"nom produit","amount":2,"unit":"pièce"}],"instructions":["étape 1","étape 2"]}]} — 3 recettes maximum, ingrédients simples en français.',
-      },
-      {
-        role: 'user',
-        content: `Demande : ${JSON.stringify(params)}\n\n${contextText(ctx)}`,
-      },
+      { role: 'system', content: system },
+      { role: 'user', content: user },
     ],
-    options: { temperature: 0.7 },
+    options: { temperature: 0.85 },
   });
 
   let parsed;
@@ -209,19 +250,20 @@ export async function generateRecipes(params = {}) {
   } catch {
     throw httpError(502, 'Réponse IA illisible (JSON attendu).');
   }
-  const recipes = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 3) : [];
-  if (recipes.length === 0) throw httpError(502, 'L’IA n’a pas proposé de recette.');
+  const raw = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 3) : [];
+  if (raw.length === 0) throw httpError(502, 'L’IA n’a pas proposé de recette.');
 
-  // ---- Validation serveur : allergènes + disponibilité réelle ----
+  // ---- Validation serveur : allergènes bloqués + persistance ----
   const { householdConstraints } = await import('./family.js');
-  const { listProductsWithStock } = await import('./stock.js');
-  const products = listProductsWithStock();
   const { allergies } = householdConstraints();
   const norm = (v) =>
     String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-  const validated = recipes.map((r) => {
-    const allergens = Array.isArray(r.allergens) ? r.allergens : [];
+  const saved = [];
+  for (const r of raw) {
+    const title = String(r.title ?? '').trim().slice(0, 120);
+    if (!title) continue;
+    const allergens = Array.isArray(r.allergens) ? r.allergens.map(String) : [];
     const hit = allergens.find((a) =>
       allergies.some((allergy) => {
         const na = norm(a);
@@ -229,36 +271,58 @@ export async function generateRecipes(params = {}) {
         return na && nb && (na.includes(nb) || nb.includes(na));
       })
     );
-    const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : []).map((ing) => {
-      const target = norm(ing.name);
-      const matched = target.length >= 3 ? products.find((p) => norm(p.name).includes(target)) : null;
-      return {
-        ...ing,
-        in_stock: Boolean(matched && matched.total_quantity > 0),
-        matched_name: matched?.name ?? null,
-      };
-    });
-    return {
-      ...r,
-      source: 'ai',
-      blocked: Boolean(hit),
-      blocked_reason: hit ? `Allergie déclarée : ${hit}` : null,
-      missing_count: ingredients.filter((i) => !i.in_stock).length,
-      ingredients_status: ingredients.map((i) => ({
-        name: i.name,
-        amount: i.amount,
-        unit: i.unit,
-        state: i.in_stock ? 'ok' : 'missing',
-        matched_name: i.matched_name,
-        needed: i.amount,
-        available: i.in_stock ? 1 : 0,
-        unit_match: true,
-        urgent: false,
-      })),
-    };
-  });
+    if (hit) continue; // jamais de recette allergène dans le foyer
 
-  return { recipes: validated, model: status.model };
+    const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : [])
+      .filter((i) => i && String(i.name ?? '').trim())
+      .map((i) => ({
+        name: String(i.name).trim().slice(0, 80),
+        amount: Number(i.amount) > 0 ? Number(i.amount) : 1,
+        unit: String(i.unit ?? 'unité').trim().slice(0, 30),
+      }));
+    const instructions = (Array.isArray(r.instructions) ? r.instructions : [])
+      .map(String)
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const result = db.run(
+      `INSERT INTO ai_recipes
+        (title, subtitle, time, prep, cook, difficulty, servings, calories, protein, cost,
+         allergens, icon, tags, ingredients, instructions, moment, hunger, budget, model)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      title,
+      String(r.subtitle ?? '').trim().slice(0, 200),
+      Number(r.time) || null,
+      Number(r.prep) || null,
+      Number(r.cook) || null,
+      String(r.difficulty ?? 'Facile').slice(0, 30),
+      servings,
+      Number(r.calories) || null,
+      Number(r.protein) || null,
+      Number(r.cost) || null,
+      JSON.stringify(allergens),
+      String(r.icon ?? '🍽️').slice(0, 8),
+      JSON.stringify((Array.isArray(r.tags) ? r.tags : []).map(String).slice(0, 4)),
+      JSON.stringify(ingredients),
+      JSON.stringify(instructions),
+      moment,
+      hunger,
+      budget,
+      status.model
+    );
+    saved.push(Number(result.lastInsertRowid));
+  }
+
+  if (saved.length === 0) {
+    throw httpError(502, 'Toutes les recettes proposées contenaient un allergène du foyer.');
+  }
+
+  const { getRecipe } = await import('./recipes.js');
+  return {
+    recipes: saved.map((id) => getRecipe(`ai-${id}`)),
+    model: status.model,
+    count: saved.length,
+  };
 }
 
 /**

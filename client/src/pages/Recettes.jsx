@@ -29,6 +29,7 @@ function RecipeCard({ recipe, onOpen }) {
       </span>
       <div>
         <div className="recipe-badges">
+          {recipe.source === 'ai' && <span className="badge badge-gold">✦ Inventée par l’IA</span>}
           {recipe.is_favorite && (
             <span className="badge badge-gold">
               <Star size={11} fill="currentColor" /> Favori
@@ -64,6 +65,7 @@ export default function Recettes() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRecipes, setAiRecipes] = useState(null);
   const [rating, setRating] = useState(0);
+  const [params, setParams] = useState({ servings: 4, moment: 'soir', hunger: 'normal', budget: '€€' });
 
   const load = useCallback((s) => {
     apiGet(`/api/recipes?servings=${s ?? 4}`).then(setRecipes).catch((e) => showToast(e.message));
@@ -159,11 +161,10 @@ export default function Recettes() {
   async function generateWithAI() {
     setAiBusy(true);
     try {
-      const res = await apiSend('/api/ai/recipes', 'POST', {
-        request: '3 recettes rapides et de saison pour cette semaine',
-      });
+      const res = await apiSend('/api/ai/recipes', 'POST', params);
       setAiRecipes(res.recipes);
-      showToast(`${res.recipes.length} recette(s) générée(s) par ${res.model}.`);
+      showToast(`${res.count} recette(s) inventée(s) par ${res.model} pour ${params.servings} personne(s).`);
+      load(params.servings);
     } catch (e) {
       showToast(e.message);
     } finally {
@@ -171,7 +172,7 @@ export default function Recettes() {
     }
   }
 
-  const visible = [...recipes, ...(aiRecipes ?? [])].filter((r) => {
+  const visible = [...recipes].filter((r) => {
     const inFilter = filter === 'all' || r.category === filter || r.tags?.some((t) => FILTERS.find((f) => f.id === filter)?.label === t);
     const inQuery = !query || r.title.toLowerCase().includes(query.toLowerCase()) || r.subtitle?.toLowerCase().includes(query.toLowerCase());
     return inFilter && inQuery;
@@ -237,22 +238,94 @@ export default function Recettes() {
           />
         </div>
 
-        {status?.connected && (
-          <button
-            type="button"
-            className="secondary-button"
-            style={{ marginBottom: 14 }}
-            onClick={generateWithAI}
-            disabled={aiBusy}
-          >
-            <Sparkles size={15} /> {aiBusy ? 'L’IA réfléchit…' : 'Générer 3 recettes avec l’IA'}
-          </button>
-        )}
-        {!status?.connected && (
-          <p className="sa-muted" style={{ fontSize: 11, marginBottom: 14 }}>
-            L’IA est hors ligne — le catalogue local reste disponible (voir docs/relier-ia.md).
-          </p>
-        )}
+        {/* ---------- Inventer des recettes : paramètres du repas ---------- */}
+        <section className="ai-recipe-panel">
+          <div className="ai-recipe-head">
+            <span className="assistant-orb" aria-hidden="true">
+              <Sparkles size={16} />
+            </span>
+            <div>
+              <b>Inventer 3 recettes avec l’IA</b>
+              <small>
+                Elle compose à partir de <b>votre stock</b> (ce qui périme vite d’abord), des goûts de votre foyer et
+                de vos réglages — jamais un catalogue.
+              </small>
+            </div>
+            <button type="button" className="primary-button" onClick={generateWithAI} disabled={aiBusy || !status?.connected}>
+              <Sparkles size={15} /> {aiBusy ? 'L’IA compose…' : 'Inventer'}
+            </button>
+          </div>
+
+          <div className="ai-recipe-params">
+            <label>
+              Personnes
+              <select
+                value={params.servings}
+                onChange={(e) => setParams({ ...params, servings: Number(e.target.value) })}
+              >
+                {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+
+            <fieldset>
+              <legend>Moment</legend>
+              {[
+                ['matin', '☀️ Matin'],
+                ['midi', '🍽️ Midi'],
+                ['soir', '🌙 Soir'],
+              ].map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={'param-chip' + (params.moment === v ? ' on' : '')}
+                  onClick={() => setParams({ ...params, moment: v })}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+
+            <fieldset>
+              <legend>Faim</legend>
+              {[
+                ['normal', '😌 Normale'],
+                ['faim', '🔥 Très faim'],
+              ].map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={'param-chip' + (params.hunger === v ? ' on' : '')}
+                  onClick={() => setParams({ ...params, hunger: v })}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+
+            <fieldset>
+              <legend>Budget</legend>
+              {['€', '€€', '€€€'].map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={'param-chip' + (params.budget === v ? ' on' : '')}
+                  onClick={() => setParams({ ...params, budget: v })}
+                >
+                  {v}
+                </button>
+              ))}
+            </fieldset>
+          </div>
+
+          {!status?.connected && (
+            <p className="sa-muted" style={{ fontSize: 11, margin: 0 }}>
+              IA hors ligne — installez Ollama (voir docs/relier-ia.md) pour activer l’invention. Le catalogue reste
+              utilisable.
+            </p>
+          )}
+        </section>
 
         <div className="recipe-grid">
           {visible.map((r) => (

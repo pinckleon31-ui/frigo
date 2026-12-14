@@ -226,6 +226,55 @@ export const CATALOG = [
 ];
 
 // ------------------------------------------------------------------
+// Recettes inventées par l'IA (persistées en base)
+// ------------------------------------------------------------------
+
+/** Lit la table ai_recipes et reconstruit des objets recipe (JSON → tableaux). */
+function loadAiRecipes() {
+  const rows = db.all('SELECT * FROM ai_recipes ORDER BY created_at DESC, id DESC LIMIT 60');
+  return rows.map((r) => {
+    const parse = (v, fb) => {
+      try {
+        const x = JSON.parse(v);
+        return Array.isArray(x) ? x : fb;
+      } catch {
+        return fb;
+      }
+    };
+    return {
+      id: `ai-${r.id}`,
+      title: r.title,
+      subtitle: r.subtitle || '',
+      category: 'ai',
+      time: r.time || 30,
+      prep: r.prep || 0,
+      cook: r.cook || 0,
+      difficulty: r.difficulty || 'Facile',
+      servings: r.servings || 4,
+      calories: r.calories || null,
+      protein: r.protein || null,
+      cost: r.cost || null,
+      allergens: parse(r.allergens, []),
+      icon: r.icon || '🍽️',
+      tone: 'gold',
+      tags: parse(r.tags, ['✦ Inventée par l’IA']),
+      ingredients: parse(r.ingredients, []),
+      instructions: parse(r.instructions, []),
+      source: 'ai',
+      model: r.model,
+      moment: r.moment,
+      hunger: r.hunger,
+      budget: r.budget,
+    };
+  });
+}
+
+/** Catalogue local + recettes IA. */
+function allRecipes() {
+  return [...CATALOG, ...loadAiRecipes()];
+}
+
+// ------------------------------------------------------------------
 // Mappage ingrédient → produits réels du stock
 // ------------------------------------------------------------------
 
@@ -335,6 +384,7 @@ export function buildRecipeView(recipe, { servings, products, urgent, favs }) {
 
   return {
     ...recipe,
+    source: recipe.source ?? 'catalog',
     ingredients_status: ingredients,
     missing_count: missing.length,
     missing: missing.map((m) => ({
@@ -357,11 +407,11 @@ export function listRecipes({ servings = 4 } = {}) {
   const products = allActiveProducts();
   const urgent = urgentProductIds();
   const favs = favoritesSet();
-  return CATALOG.map((r) => buildRecipeView(r, { servings, products, urgent, favs }));
+  return allRecipes().map((r) => buildRecipeView(r, { servings, products, urgent, favs }));
 }
 
 export function getRecipe(id, { servings } = {}) {
-  const recipe = CATALOG.find((r) => r.id === id);
+  const recipe = allRecipes().find((r) => r.id === id);
   if (!recipe) throw httpError(404, 'Recette introuvable.');
   const products = allActiveProducts();
   const urgent = urgentProductIds();
@@ -395,7 +445,7 @@ export function suggestTonight() {
 }
 
 export function toggleFavorite(id) {
-  const recipe = CATALOG.find((r) => r.id === id);
+  const recipe = allRecipes().find((r) => r.id === id);
   if (!recipe) throw httpError(404, 'Recette introuvable.');
   const existing = db.get('SELECT recipe_id FROM recipe_favorites WHERE recipe_id = ?', id);
   if (existing) {
@@ -411,7 +461,7 @@ export function toggleFavorite(id) {
  * All-or-nothing : si un ingrédient confirmé est insuffisant, rien n'est retiré.
  */
 export function cookRecipe(id, { servings, used }) {
-  const recipe = CATALOG.find((r) => r.id === id);
+  const recipe = allRecipes().find((r) => r.id === id);
   if (!recipe) throw httpError(404, 'Recette introuvable.');
   const blockedBy = householdAllergyHit(recipe.allergens);
   if (blockedBy) {

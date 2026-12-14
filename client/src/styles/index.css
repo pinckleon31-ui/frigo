@@ -2305,3 +2305,29 @@ html[data-theme='dark'] .stock-status.is-red {
 /* ---------- Contenance par unité ---------- */
 .stock-qty { display: flex; flex-direction: column; gap: 2px; }
 .unit-size { font-size: 10.5px; color: var(--ink-soft); font-weight: 600; }
+
+/* ---------- Recettes : panneau d'invention IA ---------- */
+.ai-recipe-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 18px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.ai-recipe-head { display: flex; align-items: center; gap: 13px; flex-wrap: wrap; }
+.ai-recipe-head > div { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 3px; }
+.ai-recipe-head b { font-size: 14px; }
+.ai-recipe-head small { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+.ai-recipe-params { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
+.ai-recipe-params label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.ai-recipe-params select {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 10px; font-size: 13px; font-family: inherit; color: var(--ink);
+}
+.ai-recipe-params fieldset { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ai-recipe-params legend { font-size: 11px; font-weight: 700; color: var(--ink-soft); padding: 0; margin-bottom: 2px; }
+.param-chip {
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft);
+  border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600;
+  cursor: pointer; font-family: inherit; transition: .14s ease;
+}
+.param-chip:hover { border-color: var(--sage); color: var(--sage-dark); }
+.param-chip.on { background: var(--sage); border-color: var(--sage); color: #fff; }

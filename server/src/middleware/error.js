@@ -8,11 +8,14 @@ export function notFound(req, res) {
 // Express reconnaît ce gestionnaire à 4 paramètres.
 export function errorHandler(err, req, res, _next) { // eslint-disable-line no-unused-vars
   const status = err.status || err.statusCode || 500;
-  if (status >= 500) {
+  // « intentionnel » = httpError(status, message) : le message est fait pour
+  // l'utilisateur (ex. 503 « IA hors ligne ») → on l'affiche.
+  const intentional = Boolean(err.status || err.statusCode);
+  if (status >= 500 && !intentional) {
     console.error('[server] erreur :', err);
   }
   res.status(status).json({
-    error: status >= 500 ? 'Erreur interne du serveur' : err.message,
+    error: intentional ? err.message : status >= 500 ? 'Erreur interne du serveur' : err.message,
     ...(err.details ? { details: err.details } : {}),
   });
 }

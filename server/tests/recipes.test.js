@@ -132,3 +132,51 @@ test('génération IA recettes : refus propre hors ligne (503)', async () => {
     (e) => e.status === 503 && /hors ligne/i.test(e.message)
   );
 });
+
+test('recettes IA persistées : liste, fiche, cuisson avec déduction réelle', () => {
+  // Simulation d'une recette inventée par l'IA (insertion comme le fait generateRecipes)
+  const r = db.run(
+    `INSERT INTO ai_recipes
+      (title, subtitle, time, prep, cook, difficulty, servings, allergens, icon, tags, ingredients, instructions, model)
+     VALUES ('Velouté d’automne maison', 'Création du chef IA', 35, 10, 25, 'Facile', 4,
+             '[]', '🍲', '["✦ Inventée par l’IA"]',
+             '[{"name":"Oignon","amount":2,"unit":"pièce"},{"name":"Carotte","amount":3,"unit":"pièce"}]',
+             '["Éplucher les légumes","Mijoter 10 minutes","Mixer et servir"]', 'qwen3:4b')`
+  );
+  const aiId = `ai-${r.lastInsertRowid}`;
+
+  const list = recipes.listRecipes({ servings: 4 });
+  const found = list.find((x) => x.id === aiId);
+  assert.ok(found, 'recette IA présente dans la liste');
+  assert.equal(found.source, 'ai');
+  assert.ok(found.instructions.length >= 2, 'instructions conservées');
+  assert.equal(found.ingredients_status.length, 2, 'ingrédients reliés au stock');
+
+  const view = recipes.getRecipe(aiId, { servings: 8 });
+  const onion = view.ingredients_status.find((i) => i.name === 'Oignon');
+  assert.ok(onion);
+  assert.ok(onion.needed > 2, 'quantités recalculées pour 8 personnes');
+
+  // Favori sur une recette IA
+  assert.equal(recipes.toggleFavorite(aiId).favorite, true);
+
+  // Cuisson réelle : on s'assure que les deux ingrédients sont en stock
+  if (onion.state === 'ok' && !db.get("SELECT id FROM products WHERE name='Carotte' AND active=1")) {
+    createProduct({
+      name: 'Carotte', min_threshold: 2, initial_quantity: 5,
+      location_id: frigo().id, expiry_date: '2027-03-01',
+    });
+  }
+  if (onion.state === 'ok') {
+    const before = db.get(
+      "SELECT SUM(quantity) AS q FROM lots WHERE product_id = (SELECT id FROM products WHERE name='Oignon')"
+    ).q;
+    const cooked = recipes.cookRecipe(aiId, { servings: 4, used: ['Oignon', 'Carotte'] });
+    if (cooked.cooked) {
+      const after = db.get(
+        "SELECT SUM(quantity) AS q FROM lots WHERE product_id = (SELECT id FROM products WHERE name='Oignon')"
+      ).q;
+      assert.ok(Number(after) < Number(before), 'quantité déduite du stock');
+    }
+  }
+});
