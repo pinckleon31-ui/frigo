@@ -1,0 +1,133 @@
+/* ============================================================
+   StockAI — design tokens (modes clair & sombre)
+   ============================================================ */
+:root {
+  /* Palette */
+  --sa-primary: #2f9e6e;          /* vert frais "cuisine" */
+  --sa-primary-strong: #23805a;
+  --sa-primary-soft: #e6f6ef;
+  --sa-accent: #f59e0b;           /* orange alerte */
+  --sa-danger: #e5484d;           /* rouge alerte */
+  --sa-ok: #2f9e6e;               /* vert alerte */
+
+  /* Neutres (clair) */
+  --sa-bg: #f6f8f7;
+  --sa-surface: #ffffff;
+  --sa-surface-2: #eef2f0;
+  --sa-border: #e2e8e5;
+  --sa-text: #17211c;
+  --sa-text-2: #5b6b63;
+
+  /* Typographie */
+  --sa-font: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --sa-radius: 14px;
+  --sa-shadow: 0 4px 16px rgba(23, 33, 28, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sa-primary: #3ecf8e;
+    --sa-primary-strong: #63e6a8;
+    --sa-primary-soft: #123528;
+    --sa-bg: #101613;
+    --sa-surface: #18211c;
+    --sa-surface-2: #202b25;
+    --sa-border: #2b3831;
+    --sa-text: #eef4f1;
+    --sa-text-2: #9fb0a7;
+    --sa-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--sa-font);
+  background: var(--sa-bg);
+  color: var(--sa-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+code {
+  background: var(--sa-surface-2);
+  padding: 0.1em 0.4em;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+
+/* ---------- Page de démarrage ---------- */
+.boot {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 24px;
+}
+
+.boot-card {
+  background: var(--sa-surface);
+  border: 1px solid var(--sa-border);
+  border-radius: var(--sa-radius);
+  box-shadow: var(--sa-shadow);
+  padding: 36px 40px;
+  max-width: 460px;
+  width: 100%;
+  text-align: center;
+}
+
+.boot-logo {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sa-primary);
+}
+
+.boot-tagline {
+  color: var(--sa-text-2);
+  margin: 8px 0 24px;
+  font-size: 0.95rem;
+}
+
+.boot-status {
+  background: var(--sa-surface-2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.boot-status ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--sa-text-2);
+}
+
+.boot-status li {
+  margin: 4px 0;
+}
+
+.boot-status--ok {
+  background: var(--sa-primary-soft);
+  color: var(--sa-text);
+}
+
+.boot-status--error {
+  background: rgba(229, 72, 77, 0.12);
+  color: var(--sa-danger);
+}
+
+.boot-footer {
+  color: var(--sa-text-2);
+  font-size: 0.8rem;
+}

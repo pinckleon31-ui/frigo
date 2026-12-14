@@ -1,0 +1,53 @@
+/**
+ * StockAI — serveur API (Express + SQLite).
+ * Toutes les routes sont préfixées par /api.
+ * L'IA (Ollama) ne passe jamais par une écriture directe :
+ * toute action proposée par l'IA passe par ces routes validées.
+ */
+import express from 'express';
+import fs from 'node:fs';
+import { config } from './config.js';
+import { ensureMigrated } from './db/migrate.js';
+import { seedLocations } from './db/seed.js';
+import healthRouter from './routes/health.js';
+import { notFound, errorHandler } from './middleware/error.js';
+
+// 1. Migrations puis seeds (structure des espaces)
+ensureMigrated();
+seedLocations();
+
+const app = express();
+app.disable('x-powered-by');
+
+// 2. Corps de requête JSON
+app.use(express.json({ limit: '1mb' }));
+
+// 3. Journalisation légère des requêtes API
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    if (req.path.startsWith('/api')) {
+      console.log(`[api] ${req.method} ${req.originalUrl} → ${res.statusCode} (${Date.now() - start}ms)`);
+    }
+  });
+  next();
+});
+
+// 4. Routes
+app.use('/api/health', healthRouter);
+
+// 5. En production, sert le build du client si présent
+if (fs.existsSync(config.clientDist)) {
+  app.use(express.static(config.clientDist));
+}
+
+// 6. 404 puis gestionnaire d'erreurs
+app.use('/api', notFound);
+app.use(errorHandler);
+
+// 7. Écoute — 0.0.0.0 pour être accessible depuis les appareils du réseau local
+app.listen(config.port, '0.0.0.0', () => {
+  console.log(`[server] ✅ StockAI API démarrée → http://0.0.0.0:${config.port}/api`);
+  console.log(`[server]    base SQLite : ${config.dbPath}`);
+  console.log(`[server]    Ollama      : ${config.ollamaUrl} (modèle: ${config.ollamaModel})`);
+});
