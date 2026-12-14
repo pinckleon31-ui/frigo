@@ -70,6 +70,39 @@ const PRODUITS = [
 
 console.log('Seed de test — idempotent');
 
+// Réparation : les produits existants sans code-barres récupèrent le leur
+const KNOWN_BARCODES = {
+  'Tomates grappe': '3245410014305',
+  'Lait demi-écrémé': '3017620422003',
+  'Feta': '5000112619268',
+  'Œufs plein air': '3256500014022',
+  'Pain de mie complet': '3033710070064',
+  'Bananes': '5449000000996',
+  'Riz basmati': '5011417010015',
+  'Penne': '8076809513216',
+  'Pâtes': '3038270010018',
+  'Lentilles vertes': '3228022120014',
+  'Pois chiches': '3165070010646',
+  'Concentré de tomates': '8001440020704',
+  'Huile d’olive': '3046950011233',
+  'Crème fraîche': '3095790123007',
+  'Poulet entier': '3245410013315',
+  'Viande hachée 5%': '3174190000018',
+  'Fromage râpé': '3033710040063',
+  'Beurre doux': '3033710015037',
+  'Yaourts nature': '3033710127016',
+};
+let repaired = 0;
+for (const [name, bc] of Object.entries(KNOWN_BARCODES)) {
+  const r = db.run(
+    `UPDATE products SET barcode = ? WHERE name = ? AND active = 1
+      AND (barcode IS NULL OR barcode = '')`,
+    bc, name
+  );
+  repaired += Number(r.changes ?? 0);
+}
+if (repaired > 0) console.log(`  + ${repaired} code-barres réparés`);
+
 let created = 0;
 for (const [name, min, cat, locName, brand, barcode, lot] of PRODUITS) {
   if (hasProduct(name)) {

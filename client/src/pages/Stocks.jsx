@@ -71,7 +71,8 @@ export default function Stocks() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // état : all/green/orange/red/expiring
+  const [locFilter, setLocFilter] = useState('all');       // emplacement : all/<id>
   // modal : { mode: 'create' | 'edit' | 'detail', product?, form?, saving?, confirmDelete? }
   const [modal, setModal] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -95,26 +96,18 @@ export default function Stocks() {
 
   // ---- Filtres (données réelles, calculs serveur déjà appliqués) ----
   const counts = useMemo(() => {
-    const c = {
-      all: products.length,
-      Frigo: 0,
-      Placard: 0,
-      'Cave / Réserve': 0,
-      green: 0,
-      orange: 0,
-      red: 0,
-      expiring: 0,
-    };
+    const c = { all: products.length, green: 0, orange: 0, red: 0, expiring: 0, byLoc: {} };
+    for (const loc of locations) c.byLoc[loc.id] = 0;
     for (const p of products) {
       for (const loc of p.locations) {
-        if (loc.name in c) c[loc.name] += 1;
+        if (loc.id in c.byLoc) c.byLoc[loc.id] += 1;
       }
       c[p.status] += 1;
       const days = daysUntil(p.earliest_expiry);
       if (days !== null && days <= EXPIRING_DAYS) c.expiring += 1;
     }
     return c;
-  }, [products]);
+  }, [products, locations]);
 
   const visible = useMemo(() => {
     const q = normalizeText(query.trim());
@@ -126,16 +119,18 @@ export default function Stocks() {
         );
         if (!haystack.includes(q)) return false;
       }
-      // Filtres
-      if (filter === 'all') return true;
-      if (filter === 'green' || filter === 'orange' || filter === 'red') return p.status === filter;
-      if (filter === 'expiring') {
-        const days = daysUntil(p.earliest_expiry);
-        return days !== null && days <= EXPIRING_DAYS;
+      // Filtre 1 : état
+      if (statusFilter !== 'all') {
+        if (statusFilter === 'expiring') {
+          const days = daysUntil(p.earliest_expiry);
+          if (days === null || days > EXPIRING_DAYS) return false;
+        } else if (p.status !== statusFilter) return false;
       }
-      return p.locations.some((l) => l.name === filter);
+      // Filtre 2 : emplacement
+      if (locFilter !== 'all' && !p.locations.some((l) => String(l.id) === locFilter)) return false;
+      return true;
     });
-  }, [products, query, filter]);
+  }, [products, query, statusFilter, locFilter]);
 
   // ---- Actions ----
   async function saveForm() {
@@ -207,15 +202,12 @@ export default function Stocks() {
   const setField = (key, value) =>
     setModal((m) => ({ ...m, form: { ...m.form, [key]: value } }));
 
-  const tabs = [
-    { id: 'all', label: 'Tous', count: counts.all },
-    { id: 'Frigo', label: 'Frigo', count: counts.Frigo },
-    { id: 'Placard', label: 'Placard', count: counts.Placard },
-    { id: 'Cave / Réserve', label: 'Cave', count: counts['Cave / Réserve'] },
-    { id: 'green', label: 'Vert', count: counts.green },
-    { id: 'orange', label: 'Orange', count: counts.orange },
-    { id: 'red', label: 'Rouge', count: counts.red },
-    { id: 'expiring', label: 'Bientôt périmés', count: counts.expiring },
+  const statusOptions = [
+    { id: 'all', label: `Tous (${counts.all})` },
+    { id: 'green', label: `Vert (${counts.green})` },
+    { id: 'orange', label: `Orange (${counts.orange})` },
+    { id: 'red', label: `Rouge (${counts.red})` },
+    { id: 'expiring', label: `Bientôt périmés (${counts.expiring})` },
   ];
 
   return (
@@ -271,20 +263,41 @@ export default function Stocks() {
           </div>
         </div>
 
-        <div className="category-tabs" role="tablist" aria-label="Filtres">
-          {tabs.map((tab) => (
+        <div className="stock-filters" aria-label="Filtres">
+          <label>
+            État
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              {statusOptions.map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Emplacement
+            <select value={locFilter} onChange={(e) => setLocFilter(e.target.value)}>
+              <option value="all">Tous les emplacements</option>
+              {locations.map((l) => (
+                <option key={l.id} value={String(l.id)}>
+                  {l.icon} {l.name} ({counts.byLoc[l.id] ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
+          {(statusFilter !== 'all' || locFilter !== 'all') && (
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={filter === tab.id}
-              className={'category-tab' + (filter === tab.id ? ' is-active' : '')}
-              onClick={() => setFilter(tab.id)}
+              className="quiet-button"
+              onClick={() => {
+                setStatusFilter('all');
+                setLocFilter('all');
+              }}
             >
-              {tab.label}
-              <small>{tab.count}</small>
+              Réinitialiser
             </button>
-          ))}
+          )}
+          <span className="filter-result">
+            {visible.length} produit{visible.length > 1 ? 's' : ''} affiché{visible.length > 1 ? 's' : ''}
+          </span>
         </div>
 
         {/* ---------- Table ---------- */}

@@ -55,7 +55,7 @@ function locationsByProduct() {
 /** Tous les produits actifs + quantités, statut et péremption calculés serveur. */
 export function listProducts() {
   const rows = db.all(`
-    SELECT p.id, p.name, p.brand, p.category, p.unit, p.min_threshold, p.photo, p.note, p.unit_size,
+    SELECT p.id, p.name, p.brand, p.category, p.unit, p.min_threshold, p.photo, p.note, p.unit_size, p.barcode,
            COALESCE(SUM(CASE WHEN l.quantity > 0 THEN l.quantity ELSE 0 END), 0) AS total_quantity,
            MIN(CASE WHEN l.quantity > 0 THEN l.expiry_date END) AS earliest_expiry
     FROM products p
@@ -78,6 +78,7 @@ export function listProducts() {
       photo: r.photo,
       note: r.note,
       unit_size: r.unit_size,
+      barcode: r.barcode,
       total_quantity: total,
       earliest_expiry: r.earliest_expiry ?? null,
       locations: locations.get(r.id) ?? [],
@@ -123,6 +124,13 @@ export function getProduct(id) {
     locations: [...locMap.values()],
     lots,
   };
+}
+
+/** Code-barres : chiffres/lettres seulement, max 32 caractères. */
+function cleanBarcode(v) {
+  if (v === undefined || v === null) return null;
+  const s = String(v).replace(/[^\w-]/g, '').slice(0, 32);
+  return s || null;
 }
 
 export function createProduct(data) {
@@ -174,8 +182,8 @@ export function createProduct(data) {
   let productId;
   db.transaction(() => {
     const result = db.run(
-      `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note, unit_size)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO products (name, brand, category, unit, min_threshold, photo, note, unit_size, barcode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       name,
       clean(data.brand, TEXT_MAX),
       clean(data.category, TEXT_MAX),
@@ -183,7 +191,8 @@ export function createProduct(data) {
       threshold,
       clean(data.photo, 300),
       clean(data.note, 500),
-      clean(data.unit_size, 40)
+      clean(data.unit_size, 40),
+      cleanBarcode(data.barcode)
     );
     productId = Number(result.lastInsertRowid);
 
@@ -228,7 +237,7 @@ export function updateProduct(id, data) {
   db.run(
     `UPDATE products
      SET name = ?, brand = ?, category = ?, unit = ?, min_threshold = ?,
-         photo = ?, note = ?, unit_size = ?, updated_at = datetime('now')
+         photo = ?, note = ?, unit_size = ?, barcode = ?, updated_at = datetime('now')
      WHERE id = ?`,
     name,
     data.brand !== undefined ? clean(data.brand, TEXT_MAX) : existing.brand,
@@ -238,6 +247,7 @@ export function updateProduct(id, data) {
     data.photo !== undefined ? clean(data.photo, 300) : existing.photo,
     data.note !== undefined ? clean(data.note, 500) : existing.note,
     data.unit_size !== undefined ? clean(data.unit_size, 40) : existing.unit_size,
+    data.barcode !== undefined ? cleanBarcode(data.barcode) : existing.barcode,
     id
   );
   return getProduct(id);

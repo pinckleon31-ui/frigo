@@ -4,7 +4,7 @@ const EMOJI_RULES = [
   [/brocoli|chou/i, '🥦'],
   [/courgette|concombre/i, '🥒'],
   [/carotte|navet/i, '🥕'],
-  [/pomme de terre|patate/i, '🥔'],
+  [/pommes? de terre|patate/i, '🥔'],
   [/pâtes|penne|spaghetti|nouille/i, '🍝'],
   [/salade|lentille|pois chiche/i, '🥗'],
   [/fromage|crème|beurre|feta|emmental/i, '🧀'],
@@ -24,6 +24,7 @@ const EMOJI_RULES = [
   [/lait|yaourt/i, '🥛'],
   [/riz/i, '🍚'],
   [/oignon|ail|échalote/i, '🧅'],
+  [/huile/i, '🫒'],
   [/miel|sucre|chocolat/i, '🍯'],
   [/sauce|ketchup|moutarde/i, '🥫'],
 ];

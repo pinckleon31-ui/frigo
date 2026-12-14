@@ -15,6 +15,9 @@ export default function Scanner() {
   const [cameraSupported] = useState(() => 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia);
   const [creating, setCreating] = useState(null); // {name, barcode}
   const [name, setName] = useState('');
+  const [lastCode, setLastCode] = useState(null);
+  const [linkTo, setLinkTo] = useState('');
+  const [products, setProducts] = useState([]);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const nav = useNavigate();
@@ -32,16 +35,35 @@ export default function Scanner() {
   async function lookup(code) {
     const clean = String(code).trim();
     if (!clean) return;
+    setLastCode(clean);
     try {
-      const products = await apiGet('/api/products');
-      const found = products.find((p) => p.barcode === clean);
+      const list = await apiGet('/api/products');
+      setProducts(list);
+      const found = list.find((p) => String(p.barcode ?? '') === clean);
       if (found) {
-        showToast(`Produit trouvé : ${found.name}`);
+        showToast(`✓ ${found.name} — code ${clean} reconnu.`);
+        setCreating(null);
         nav('/stocks');
       } else {
         setCreating({ barcode: clean });
         setName('');
+        setLinkTo('');
       }
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  /** Lier le code scanné à un produit déjà en stock (pas de doublon). */
+  async function linkBarcode() {
+    if (!linkTo) return;
+    try {
+      const p = products.find((x) => String(x.id) === linkTo);
+      await apiSend(`/api/products/${linkTo}`, 'PUT', { barcode: creating.barcode });
+      showToast(`✓ Code ${creating.barcode} lié à « ${p.name} ».`);
+      setCreating(null);
+      notifyDataChanged();
+      nav('/stocks');
     } catch (e) {
       showToast(e.message);
     }
@@ -185,6 +207,27 @@ export default function Scanner() {
                   </button>
                 </div>
               </form>
+
+              <div className="link-existing">
+                <b>… ou c’est un produit déjà en stock ?</b>
+                <small>Associez le code scanné pour qu’il soit reconnu la prochaine fois.</small>
+                <div className="form-actions" style={{ marginTop: 8 }}>
+                  <select value={linkTo} onChange={(e) => setLinkTo(e.target.value)} aria-label="Produit existant">
+                    <option value="">— choisir un produit —</option>
+                    {products
+                      .filter((p) => !p.barcode)
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                      .map((p) => (
+                        <option key={p.id} value={String(p.id)}>
+                          {p.name} ({p.total_quantity} {p.unit})
+                        </option>
+                      ))}
+                  </select>
+                  <button type="button" className="secondary-button" onClick={linkBarcode} disabled={!linkTo}>
+                    Lier ce code
+                  </button>
+                </div>
+              </div>
             </section>
           </div>
         )}
