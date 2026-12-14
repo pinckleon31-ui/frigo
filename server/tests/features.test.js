@@ -167,11 +167,17 @@ test('courses : ajout manuel sans produit (libellé libre)', () => {
 
 test('courses : validation d\'achat → lot créé + article marqué acheté', () => {
   const p = createProduct({ name: 'Œufs', unit: 'boîte', min_threshold: 1 });
+
+  // --- Achat rapide (sans date ni emplacement) : défauts appliqués ---
+  const itemQuick = shopping.addItem({ product_id: p.id, quantity: 1 });
+  const quick = shopping.markBought(itemQuick.id, { quantity: 1 });
+  assert.equal(quick.bought, true);
+  assert.ok(quick.location, 'emplacement déduit de la catégorie');
+  assert.equal(quick.expiry_estimated, true, 'date estimée (jamais de lot sans surveillance)');
+  assert.match(quick.expiry_date, /^\d{4}-\d{2}-\d{2}$/);
+
+  // --- Achat complet (date, emplacement, prix saisis) : tout est respecté ---
   const item = shopping.addItem({ product_id: p.id, quantity: 1 });
-
-  // Sans emplacement → refus (validation obligatoire)
-  assert.throws(() => shopping.markBought(item.id, { quantity: 1 }), /obligatoire/);
-
   const r = shopping.markBought(item.id, {
     quantity: 2,
     expiry_date: '2027-01-10',
@@ -179,10 +185,12 @@ test('courses : validation d\'achat → lot créé + article marqué acheté', (
     price: 3.2,
   });
   assert.equal(r.bought, true);
+  assert.equal(r.expiry_estimated, false);
 
   const detail = getProduct(p.id);
-  assert.equal(detail.total_quantity, 2);
-  assert.equal(detail.lots[0].expiry_date, '2027-01-10');
+  assert.equal(detail.total_quantity, 3, 'lot rapide (1) + lot complet (2)');
+  const exact = detail.lots.find((l) => l.expiry_date === '2027-01-10');
+  assert.ok(exact, 'date saisie respectée');
   const remaining = shopping.getShoppingList().items;
   assert.ok(!remaining.some((i) => i.id === item.id), 'retiré de la liste active');
 });

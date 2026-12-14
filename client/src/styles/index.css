@@ -2276,3 +2276,28 @@ html[data-theme='dark'] .stock-status.is-red {
 .stock-row:hover .use-btn, .stock-row:focus-within .use-btn { opacity: 1; }
 .stock-row .use-btn:hover { background: var(--gold-soft); color: #8a6317; border-color: #eeddb0; }
 .stock-row .use-btn:disabled { opacity: .25; cursor: not-allowed; }
+
+/* ---------- Courses : groupes par rayon + achat rapide ---------- */
+.shop-group-title {
+  display: flex; align-items: center; gap: 8px; padding: 14px 4px 8px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.shop-group-title:first-child { padding-top: 2px; }
+.shop-group-title small {
+  margin-left: auto; background: var(--paper-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 1px 8px; font-size: 10.5px; letter-spacing: 0;
+}
+.shopping-check { width: 17px; height: 17px; accent-color: var(--sage); cursor: pointer; flex: none; }
+.shopping-row.is-checking { background: var(--sage-soft); border-radius: 12px; }
+.quick-buy-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: var(--sage-soft); border: 1px solid #cfe5d3;
+  border-radius: 0 0 14px 14px; margin: -6px 0 10px; padding: 11px 14px;
+}
+.quick-buy-bar label { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--sage-dark); }
+.quick-buy-bar input {
+  width: 84px; background: var(--surface); border: 1px solid #cfe5d3; border-radius: 8px;
+  padding: 7px 9px; font-size: 14px; font-weight: 700; font-family: inherit; text-align: center; color: var(--ink);
+}
+.quick-hint { flex: 1; min-width: 180px; font-size: 11px; color: var(--sage-dark); opacity: .85; line-height: 1.4; }

@@ -114,7 +114,7 @@ export function listRecurrences() {
 export function getShoppingList() {
   const listId = activeListId();
   const items = db.all(
-    `SELECT s.*, p.name AS product_name, p.brand, p.unit AS product_unit, p.min_threshold
+    `SELECT s.*, p.name AS product_name, p.brand, p.unit AS product_unit, p.min_threshold, p.category
      FROM shopping_items s
      LEFT JOIN products p ON p.id = s.product_id
      WHERE s.list_id = ? AND s.status = 'todo'
@@ -233,6 +233,32 @@ export function removeItem(id, status = 'declined') {
  * Validation d'un achat → crée le lot + historise, puis passe l'article
  * à « acheté ». AUCUNE écriture avant cette validation.
  */
+/**
+ * Durées de conservation par défaut (jours) selon la catégorie —
+ * utilisées quand aucune date n'est saisie : le produit est JAMAIS
+ * laissé sans surveillance de péremption.
+ */
+const DEFAULT_SHELF_DAYS = { frais: 7, 'produits frais': 7, épicerie: 180, epicerie: 180 };
+const FALLBACK_SHELF_DAYS = 30;
+
+/** Emplacement par défaut selon la catégorie (Frais → frigo, sinon épicerie). */
+function defaultLocation(category) {
+  const cat = String(category ?? '').toLowerCase();
+  const want = /frais|lait|viande|poisson|dessert/.test(cat) ? /frigo|réfrigé/i : /placard|armoire|cave|épicerie|réserve/i;
+  const all = db.all('SELECT * FROM locations ORDER BY sort_order');
+  if (all.length === 0) return null;
+  return all.find((l) => want.test(l.name)) ?? all[0];
+}
+
+/** Date de péremption estimée : achat + durée par défaut de la catégorie. */
+function estimatedExpiry(category) {
+  const days =
+    DEFAULT_SHELF_DAYS[String(category ?? '').trim().toLowerCase()] ?? FALLBACK_SHELF_DAYS;
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return { date: d.toISOString().slice(0, 10), days };
+}
+
 export function markBought(id, { quantity, expiry_date, location_id, price }) {
   const item = getItem(Number(id));
   if (!item || item.status !== 'todo') throw httpError(404, 'Article introuvable.');
@@ -241,16 +267,35 @@ export function markBought(id, { quantity, expiry_date, location_id, price }) {
   if (!Number.isFinite(qty) || qty <= 0) {
     throw httpError(400, 'La quantité réellement achetée est obligatoire.');
   }
-  const loc = db.get('SELECT * FROM locations WHERE id = ?', Number(location_id));
-  if (!loc) throw httpError(400, "L'emplacement de rangement est obligatoire.");
 
+  // Emplacement : saisi → validé ; absent → déduit de la catégorie du produit
+  let loc;
+  if (location_id !== undefined && location_id !== null && String(location_id) !== '') {
+    loc = db.get('SELECT * FROM locations WHERE id = ?', Number(location_id));
+    if (!loc) throw httpError(400, "Emplacement de rangement introuvable.");
+  } else {
+    const cat = item.product_id
+      ? db.get('SELECT category FROM products WHERE id = ?', item.product_id)?.category
+      : null;
+    loc = defaultLocation(cat);
+    if (!loc) throw httpError(400, "L'emplacement de rangement est obligatoire.");
+  }
+
+  // Péremption : saisie → validée ; absente → estimée selon la catégorie (jamais de lot « invisible »)
   let expiry = null;
+  let expiry_estimated = false;
   if (expiry_date && String(expiry_date).trim() !== '') {
     const s = String(expiry_date).trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(new Date(s + 'T00:00:00').getTime())) {
       throw httpError(400, 'Date de péremption invalide.');
     }
     expiry = s;
+  } else {
+    const cat = item.product_id
+      ? db.get('SELECT category FROM products WHERE id = ?', item.product_id)?.category
+      : null;
+    expiry = estimatedExpiry(cat).date;
+    expiry_estimated = true;
   }
   const priceVal =
     price === undefined || price === null || price === '' ? null : Number(price);
@@ -300,7 +345,15 @@ export function markBought(id, { quantity, expiry_date, location_id, price }) {
     );
   });
 
-  return { bought: true, item_id: item.id, product_id: productId, quantity: qty };
+  return {
+    bought: true,
+    item_id: item.id,
+    product_id: productId,
+    quantity: qty,
+    location: loc.name,
+    expiry_date: expiry,
+    expiry_estimated,
+  };
 }
 
 // ------------------------------------------------------------------

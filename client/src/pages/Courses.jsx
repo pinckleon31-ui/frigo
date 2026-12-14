@@ -15,6 +15,8 @@ export default function Courses() {
   const [generating, setGenerating] = useState(false);
   const [manual, setManual] = useState({ label: '', quantity: 1 });
   const [buy, setBuy] = useState(null); // {item, form:{quantity, expiry_date, location_id, price}}
+  const [quick, setQuick] = useState(null); // {item, qty} — achat rapide : cocher + quantité
+  const [quickBusy, setQuickBusy] = useState(false);
 
   const load = useCallback(() => {
     apiGet('/api/shopping')
@@ -102,6 +104,44 @@ export default function Courses() {
       showToast(err.message);
     }
   }
+
+  /** Achat rapide : cocher + quantité → le serveur complète péremption/lieu. */
+  async function quickBuy() {
+    if (!quick) return;
+    setQuickBusy(true);
+    try {
+      const r = await apiSend(`/api/shopping/${quick.item.id}/buy`, 'POST', { quantity: quick.qty });
+      showToast(
+        `${quick.item.label} × ${r.quantity} rangé${r.quantity > 1 ? 's' : ''} à ${r.location}` +
+          (r.expiry_estimated ? ` · date estimée ${r.expiry_date}` : '') + '.'
+      );
+      setQuick(null);
+      load();
+      notifyDataChanged();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      setQuickBusy(false);
+    }
+  }
+
+  /** Groupement des articles par catégorie de produit (rayon). */
+  const groups = (() => {
+    const map = new Map();
+    for (const item of list.items) {
+      const key = (item.category || 'Autres').trim();
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+    }
+    const order = ['Frais', 'Épicerie', 'Épicerie sèche', 'Boissons', 'Surgelés', 'Hygiène', 'Autres'];
+    return [...map.entries()].sort((a, b) => {
+      const ia = order.indexOf(a[0]);
+      const ib = order.indexOf(b[0]);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+  })();
+
+  const GROUP_ICON = { Frais: '🥗', 'Épicerie': '🥫', 'Épicerie sèche': '🥫', Boissons: '🥤', Surgelés: '🧊', Hygiène: '🧴' };
 
   const buyForm = buy?.form;
 
@@ -195,48 +235,105 @@ export default function Courses() {
             </div>
           ) : (
             <div className="shopping-list">
-              {list.items.map((item) => (
-                <div className="shopping-row" key={item.id}>
-                  <span className="stock-thumb" aria-hidden="true">
-                    {item.product_name ? emojiFor(item.product_name) : '🛒'}
-                  </span>
-                  <div className="shopping-info">
-                    <b>{item.label}</b>
-                    <small>
-                      {item.unit}
-                      {item.brand ? ` · ${item.brand}` : ''}
-                      {item.auto_added ? ` · proposé (${item.source === 'alert_red' ? 'rupture' : item.source === 'alert_orange' ? 'stock faible' : item.source === 'ai' ? 'IA' : 'habitude'})` : ' · manuel'}
-                    </small>
+              {groups.map(([cat, items]) => (
+                <div key={cat}>
+                  <div className="shop-group-title">
+                    <span aria-hidden="true">{GROUP_ICON[cat] ?? '🛒'}</span>
+                    {cat}
+                    <small>{items.length}</small>
                   </div>
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    className="shopping-qty"
-                    value={item.quantity}
-                    onChange={(e) => updateQty(item, Number(e.target.value))}
-                    aria-label={`Quantité de ${item.label}`}
-                  />
-                  <button
-                    type="button"
-                    className="primary-button buy-btn"
-                    onClick={() =>
-                      setBuy({
-                        item,
-                        form: {
-                          quantity: item.quantity,
-                          expiry_date: '',
-                          location_id: locations[0]?.id ?? '',
-                          price: '',
-                        },
-                      })
-                    }
-                  >
-                    <ShoppingCart size={14} /> Acheter
-                  </button>
-                  <button type="button" className="icon-button" aria-label={`Retirer ${item.label}`} onClick={() => removeItem(item)}>
-                    <Trash2 size={15} />
-                  </button>
+                  {items.map((item) => (
+                    <div key={item.id}>
+                      <div className={'shopping-row' + (quick?.item.id === item.id ? ' is-checking' : '')}>
+                        <input
+                          type="checkbox"
+                          className="shopping-check"
+                          checked={quick?.item.id === item.id}
+                          aria-label={`J’ai acheté ${item.label}`}
+                          onChange={(e) =>
+                            e.target.checked
+                              ? setQuick({ item, qty: item.quantity })
+                              : setQuick(null)
+                          }
+                        />
+                        <span className="stock-thumb" aria-hidden="true">
+                          {item.product_name ? emojiFor(item.product_name) : '🛒'}
+                        </span>
+                        <div className="shopping-info">
+                          <b>{item.label}</b>
+                          <small>
+                            {item.unit}
+                            {item.brand ? ` · ${item.brand}` : ''}
+                            {item.auto_added ? ` · proposé (${item.source === 'alert_red' ? 'rupture' : item.source === 'alert_orange' ? 'stock faible' : item.source === 'ai' ? 'IA' : 'habitude'})` : ' · manuel'}
+                          </small>
+                        </div>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          className="shopping-qty"
+                          value={item.quantity}
+                          onChange={(e) => updateQty(item, Number(e.target.value))}
+                          aria-label={`Quantité de ${item.label}`}
+                        />
+                        <button
+                          type="button"
+                          className="secondary-button buy-btn"
+                          title="Saisie complète (prix, date, emplacement)"
+                          onClick={() =>
+                            setBuy({
+                              item,
+                              form: {
+                                quantity: item.quantity,
+                                expiry_date: '',
+                                location_id: locations[0]?.id ?? '',
+                                price: '',
+                              },
+                            })
+                          }
+                        >
+                          <ShoppingCart size={14} /> Détails
+                        </button>
+                        <button type="button" className="icon-button" aria-label={`Retirer ${item.label}`} onClick={() => removeItem(item)}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+
+                      {/* Achat rapide : cocher → quantité → c'est acheté */}
+                      {quick?.item.id === item.id && (
+                        <form
+                          className="quick-buy-bar"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            quickBuy();
+                          }}
+                        >
+                          <label>
+                            Combien ?
+                            <input
+                              type="number"
+                              min="0.01"
+                              step="any"
+                              autoFocus
+                              value={quick.qty}
+                              onChange={(e) => setQuick({ ...quick, qty: e.target.value })}
+                              aria-label={`Quantité achetée de ${item.label}`}
+                            />
+                          </label>
+                          <span className="quick-hint">
+                            Rangement automatique (date et emplacement estimés selon la catégorie — modifiables via
+                            « Détails »)
+                          </span>
+                          <button type="submit" className="primary-button" disabled={quickBusy}>
+                            <Check size={15} /> {quickBusy ? 'Ajout…' : 'C’est acheté'}
+                          </button>
+                          <button type="button" className="secondary-button" onClick={() => setQuick(null)}>
+                            Annuler
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
