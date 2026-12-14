@@ -1,17 +1,42 @@
 /**
- * Routes /api/locations — espaces de stockage (structure réelle de la base).
+ * Routes /api/locations — CRUD espaces de stockage.
  */
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
-import { db } from '../db/connection.js';
+import {
+  listLocations,
+  createLocation,
+  updateLocation,
+  deleteLocation,
+} from '../services/locations.js';
 
 const router = Router();
 
 router.get(
   '/',
   asyncHandler((req, res) => {
-    const rows = db.all('SELECT id, name, icon, sort_order FROM locations ORDER BY sort_order, name');
-    res.json(rows);
+    res.json(listLocations());
+  })
+);
+
+router.post(
+  '/',
+  asyncHandler((req, res) => {
+    res.status(201).json(createLocation(req.body ?? {}));
+  })
+);
+
+router.put(
+  '/:id',
+  asyncHandler((req, res) => {
+    res.json(updateLocation(Number(req.params.id), req.body ?? {}));
+  })
+);
+
+router.delete(
+  '/:id',
+  asyncHandler((req, res) => {
+    res.json(deleteLocation(Number(req.params.id)));
   })
 );
 

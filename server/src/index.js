@@ -14,6 +14,12 @@ import statsRouter from './routes/stats.js';
 import productsRouter from './routes/products.js';
 import alertsRouter from './routes/alerts.js';
 import locationsRouter from './routes/locations.js';
+import movesRouter from './routes/moves.js';
+import lotsRouter from './routes/lots.js';
+import shoppingRouter from './routes/shopping.js';
+import familyRouter from './routes/family.js';
+import historyRouter from './routes/history.js';
+import aiRouter from './routes/ai.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 // 1. Migrations puis seeds (structure des espaces)
@@ -43,6 +49,12 @@ app.use('/api/stats', statsRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/alerts', alertsRouter);
 app.use('/api/locations', locationsRouter);
+app.use('/api/moves', movesRouter);
+app.use('/api/lots', lotsRouter);
+app.use('/api/shopping', shoppingRouter);
+app.use('/api/family', familyRouter);
+app.use('/api/history', historyRouter);
+app.use('/api/ai', aiRouter);
 
 // 5. En production, sert le build du client si présent
 if (fs.existsSync(config.clientDist)) {
