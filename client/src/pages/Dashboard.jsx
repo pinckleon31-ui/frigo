@@ -11,35 +11,7 @@ import {
   Bot,
 } from 'lucide-react';
 import { apiGet } from '../api/client.js';
-
-/** Emoji selon le nom du produit (le site de référence utilise des pastilles emoji). */
-const EMOJI_RULES = [
-  [/tomate/i, '🍅'],
-  [/brocoli|chou/i, '🥦'],
-  [/courgette|concombre/i, '🥒'],
-  [/carotte|navet/i, '🥕'],
-  [/pomme de terre|patate/i, '🥔'],
-  [/pâtes|penne|spaghetti|nouille|riz/i, '🍝'],
-  [/salade|lentille|pois chiche/i, '🥗'],
-  [/lait|yaourt|crème|fromage|emmental|beurre|feta/i, '🧀'],
-  [/poulet|viande|steak|dinde|volaille/i, '🍗'],
-  [/poisson|saumon|cabillaud|thon/i, '🐟'],
-  [/œuf|oeuf/i, '🥚'],
-  [/pain|baguette|croissant|brioche/i, '🍞'],
-  [/bière|vin|jus|eau/i, '🥤'],
-  [/café|thé|tisane/i, '☕'],
-  [/pomme|banane|fraise|orange|citron|fruit|raisin/i, '🍓'],
-  [/oignon|ail|échalote/i, '🧅'],
-  [/miel|sucre|chocolat/i, '🍯'],
-  [/sauce|ketchup|moutarde/i, '🥫'],
-];
-
-function emojiFor(name = '') {
-  for (const [re, emoji] of EMOJI_RULES) {
-    if (re.test(name)) return emoji;
-  }
-  return '🧺';
-}
+import { emojiFor } from '../utils/emoji.js';
 
 function StatCard({ tone, icon: Icon, label, value, hint }) {
   return (

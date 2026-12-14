@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search, Plus, Pencil, Trash2, X, Check, Layers } from 'lucide-react';
+import { apiGet, apiSend } from '../api/client.js';
+import { emojiFor, normalizeText } from '../utils/emoji.js';
+import { showToast } from '../utils/toast.js';
+
+const EXPIRING_DAYS = 7;
+
+const UNIT_SUGGESTIONS = ['unité', 'pièces', 'g', 'kg', 'L', 'cl', 'boîtes', 'paquets', 'bouteilles', 'sachets'];
+const CATEGORY_SUGGESTIONS = [
+  'Légumes',
+  'Fruits',
+  'Produits laitiers',
+  'Viandes',
+  'Poissons',
+  'Épicerie',
+  'Boissons',
+  'Surgelés',
+  'Boulangerie',
+  'Divers',
+];
+
+const STATUS_LABEL = { green: 'Vert', orange: 'Orange', red: 'Rouge' };
+
+function daysUntil(iso) {
+  if (!iso) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const date = new Date(iso + 'T00:00:00');
+  return Math.round((date - today) / 86400000);
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit',
+  });
+}
+
+function expiryBadge(iso) {
+  const days = daysUntil(iso);
+  if (days === null) return { text: '—', cls: '' };
+  if (days < 0) return { text: 'Périmé', cls: 'urgent' };
+  if (days === 0) return { text: 'Aujourd’hui', cls: 'urgent' };
+  if (days <= 3) return { text: formatDate(iso), cls: 'urgent' };
+  if (days <= EXPIRING_DAYS) return { text: formatDate(iso), cls: 'soon' };
+  return { text: formatDate(iso), cls: '' };
+}
+
+const EMPTY_FORM = { name: '', brand: '', category: '', unit: 'unité', min_threshold: 1, note: '' };
+
+export default function Stocks() {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  // modal : { mode: 'create' | 'edit' | 'detail', product?, form?, saving?, confirmDelete? }
+  const [modal, setModal] = useState(null);
+  const [formError, setFormError] = useState(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    apiGet('/api/products')
+      .then(setProducts)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(load, [load]);
+
+  // ---- Filtres (données réelles, calculs serveur déjà appliqués) ----
+  const counts = useMemo(() => {
+    const c = {
+      all: products.length,
+      Frigo: 0,
+      Placard: 0,
+      'Cave / Réserve': 0,
+      green: 0,
+      orange: 0,
+      red: 0,
+      expiring: 0,
+    };
+    for (const p of products) {
+      for (const loc of p.locations) {
+        if (loc.name in c) c[loc.name] += 1;
+      }
+      c[p.status] += 1;
+      const days = daysUntil(p.earliest_expiry);
+      if (days !== null && days <= EXPIRING_DAYS) c.expiring += 1;
+    }
+    return c;
+  }, [products]);
+
+  const visible = useMemo(() => {
+    const q = normalizeText(query.trim());
+    return products.filter((p) => {
+      // Recherche : nom, marque, catégorie, emplacement
+      if (q) {
+        const haystack = normalizeText(
+          `${p.name} ${p.brand ?? ''} ${p.category ?? ''} ${p.locations.map((l) => l.name).join(' ')}`
+        );
+        if (!haystack.includes(q)) return false;
+      }
+      // Filtres
+      if (filter === 'all') return true;
+      if (filter === 'green' || filter === 'orange' || filter === 'red') return p.status === filter;
+      if (filter === 'expiring') {
+        const days = daysUntil(p.earliest_expiry);
+        return days !== null && days <= EXPIRING_DAYS;
+      }
+      return p.locations.some((l) => l.name === filter);
+    });
+  }, [products, query, filter]);
+
+  // ---- Actions ----
+  async function saveForm() {
+    const form = modal.form;
+    setFormError(null);
+    if (!form.name.trim()) {
+      setFormError('Le nom du produit est obligatoire.');
+      return;
+    }
+    try {
+      if (modal.mode === 'create') {
+        const created = await apiSend('/api/products', 'POST', form);
+        showToast(`${created.name} a été ajouté au stock.`);
+      } else {
+        const updated = await apiSend(`/api/products/${modal.product.id}`, 'PUT', form);
+        showToast(`${updated.name} a été mis à jour.`);
+      }
+      setModal(null);
+      load();
+    } catch (e) {
+      setFormError(e.message);
+    }
+  }
+
+  async function removeProduct() {
+    try {
+      await apiSend(`/api/products/${modal.product.id}`, 'DELETE');
+      showToast(`${modal.product.name} a été retiré du stock.`);
+      setModal(null);
+      load();
+    } catch (e) {
+      setFormError(e.message);
+    }
+  }
+
+  function openCreate() {
+    setFormError(null);
+    setModal({ mode: 'create', form: { ...EMPTY_FORM } });
+  }
+
+  function openDetail(product) {
+    setFormError(null);
+    setModal({ mode: 'detail', product, confirmDelete: false });
+  }
+
+  function openEdit(product) {
+    setFormError(null);
+    setModal({
+      mode: 'edit',
+      product,
+      form: {
+        name: product.name,
+        brand: product.brand ?? '',
+        category: product.category ?? '',
+        unit: product.unit,
+        min_threshold: product.min_threshold,
+        note: product.note ?? '',
+      },
+    });
+  }
+
+  const setField = (key, value) =>
+    setModal((m) => ({ ...m, form: { ...m.form, [key]: value } }));
+
+  const tabs = [
+    { id: 'all', label: 'Tous', count: counts.all },
+    { id: 'Frigo', label: 'Frigo', count: counts.Frigo },
+    { id: 'Placard', label: 'Placard', count: counts.Placard },
+    { id: 'Cave / Réserve', label: 'Cave', count: counts['Cave / Réserve'] },
+    { id: 'green', label: 'Vert', count: counts.green },
+    { id: 'orange', label: 'Orange', count: counts.orange },
+    { id: 'red', label: 'Rouge', count: counts.red },
+    { id: 'expiring', label: 'Bientôt périmés', count: counts.expiring },
+  ];
+
+  return (
+    <div className="page-layout is-single">
+      <div className="view-content">
+        {/* ---------- Accueil ---------- */}
+        <div className="welcome-row">
+          <div>
+            <div className="eyebrow sage-text">SYNCHRONISÉ AVEC STOCKAI</div>
+            <h2>Stocks</h2>
+            <p>Chaque quantité vient de vos lots réels, tous emplacements confondus.</p>
+          </div>
+          <button type="button" className="primary-button" onClick={openCreate}>
+            <Plus size={16} /> Ajouter un produit
+          </button>
+        </div>
+
+        {/* ---------- Aperçu ---------- */}
+        <div className="stock-overview">
+          <div className="big-number">
+            <b>{products.length}</b>
+            <span>produits suivis</span>
+          </div>
+          <div className="stock-legend">
+            <span>
+              <i className="dot" /> Stock suffisant
+            </span>
+            <span>
+              <i className="dot soon" /> Stock faible
+            </span>
+            <span>
+              <i className="dot urgent" /> Stock critique
+            </span>
+          </div>
+        </div>
+
+        {/* ---------- Recherche + filtres ---------- */}
+        <div className="recipe-toolbar">
+          <div className="search-box">
+            <Search size={17} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Rechercher un nom, une marque, une catégorie…"
+              aria-label="Rechercher un produit"
+            />
+            {query && (
+              <button type="button" className="icon-button small" onClick={() => setQuery('')} aria-label="Effacer">
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="category-tabs" role="tablist" aria-label="Filtres">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === tab.id}
+              className={'category-tab' + (filter === tab.id ? ' is-active' : '')}
+              onClick={() => setFilter(tab.id)}
+            >
+              {tab.label}
+              <small>{tab.count}</small>
+            </button>
+          ))}
+        </div>
+
+        {/* ---------- Table ---------- */}
+        {error && (
+          <div className="sa-alert sa-alert--error" role="alert" style={{ marginBottom: 16 }}>
+            {error}
+            <button type="button" className="sa-btn sa-btn--ghost" onClick={load}>
+              Réessayer
+            </button>
+          </div>
+        )}
+
+        <section className="table-card">
+          <div className="table-toolbar">
+            <div>
+              <h3>Produits disponibles</h3>
+              <p>
+                {loading
+                  ? 'Chargement…'
+                  : `${visible.length} produit${visible.length > 1 ? 's' : ''} affiché${visible.length > 1 ? 's' : ''} sur ${products.length}`}
+              </p>
+            </div>
+          </div>
+
+          {loading ? null : visible.length === 0 ? (
+            <div className="empty-state" style={{ border: 0, borderRadius: 0 }}>
+              <span>⌕</span>
+              <h3>Aucun produit trouvé</h3>
+              <p>
+                {products.length === 0
+                  ? 'Ajoutez votre premier produit avec le bouton « Ajouter un produit ».'
+                  : 'Essayez un autre terme ou changez de filtre.'}
+              </p>
+            </div>
+          ) : (
+            <div className="stock-table" role="table">
+              <div className="table-head" role="row">
+                <span>PRODUIT</span>
+                <span>QUANTITÉ</span>
+                <span>EMPLACEMENT</span>
+                <span>PÉREMPTION</span>
+                <span>ÉTAT</span>
+              </div>
+              {visible.map((p) => {
+                const badge = expiryBadge(p.earliest_expiry);
+                return (
+                  <div
+                    className="stock-row"
+                    role="row"
+                    key={p.id}
+                    tabIndex={0}
+                    onClick={() => openDetail(p)}
+                    onKeyDown={(e) => e.key === 'Enter' && openDetail(p)}
+                  >
+                    <span className="stock-product">
+                      <i className="stock-thumb" aria-hidden="true">
+                        {emojiFor(p.name)}
+                      </i>
+                      <span>
+                        <b>{p.name}</b>
+                        <small>{p.brand || p.category || '—'}</small>
+                      </span>
+                    </span>
+                    <span className="stock-qty">
+                      <strong>
+                        {p.total_quantity} {p.unit}
+                      </strong>
+                    </span>
+                    <span className="muted stock-loc">
+                      {p.locations.length === 0
+                        ? '—'
+                        : p.locations.map((l) => `${l.icon} ${l.name}`).join(' · ')}
+                    </span>
+                    <span>
+                      <span className={`expiry ${badge.cls}`}>{badge.text}</span>
+                    </span>
+                    <span className={`stock-status is-${p.status}`}>
+                      <i className={`dot ${p.status === 'green' ? '' : p.status === 'orange' ? 'soon' : 'urgent'}`} />
+                      {STATUS_LABEL[p.status]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* ---------- Modale ---------- */}
+      {modal && (
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModal(null);
+          }}
+        >
+          <section role="dialog" aria-modal="true">
+            {/* Fiche produit */}
+            {modal.mode === 'detail' && (
+              <>
+                <button type="button" className="modal-close" onClick={() => setModal(null)} aria-label="Fermer">
+                  <X size={18} />
+                </button>
+                <div className="modal-heading">
+                  <span className="stock-thumb big" aria-hidden="true">
+                    {emojiFor(modal.product.name)}
+                  </span>
+                  <div>
+                    <div className="eyebrow sage-text">FICHE PRODUIT</div>
+                    <h2>{modal.product.name}</h2>
+                    <p>
+                      {modal.product.brand ? `${modal.product.brand} · ` : ''}
+                      {modal.product.category || 'Sans catégorie'}
+                    </p>
+                  </div>
+                  <span className={`expiry ${modal.product.status === 'green' ? '' : modal.product.status === 'orange' ? 'soon' : 'urgent'} modal-status`}>
+                    {modal.product.status === 'green'
+                      ? '🟢 Stock suffisant'
+                      : modal.product.status === 'orange'
+                        ? '🟠 Stock faible'
+                        : '🔴 Stock critique'}
+                  </span>
+                </div>
+
+                <div className="detail-grid">
+                  <div className="detail-cell">
+                    <span>Quantité totale</span>
+                    <b>
+                      {modal.product.total_quantity} {modal.product.unit}
+                    </b>
+                  </div>
+                  <div className="detail-cell">
+                    <span>Seuil minimum</span>
+                    <b>
+                      {modal.product.min_threshold} {modal.product.unit}
+                    </b>
+                  </div>
+                  <div className="detail-cell">
+                    <span>Emplacements</span>
+                    <b>
+                      {modal.product.locations.length === 0
+                        ? 'Aucun'
+                        : modal.product.locations.map((l) => l.name).join(', ')}
+                    </b>
+                  </div>
+                  <div className="detail-cell">
+                    <span>Péremption la plus proche</span>
+                    <b>{modal.product.earliest_expiry ? formatDate(modal.product.earliest_expiry) : '—'}</b>
+                  </div>
+                </div>
+
+                <div className="modal-section">
+                  <div className="modal-section-title">
+                    <Layers size={15} />
+                    <b>Lots en stock</b>
+                  </div>
+                  {modal.product.lots.length === 0 ? (
+                    <p className="sa-muted" style={{ fontSize: 12 }}>
+                      Aucun lot actuel — ce produit sera approvisionné lors de vos prochaines courses
+                      validées.
+                    </p>
+                  ) : (
+                    <div className="lots-list">
+                      {modal.product.lots.map((lot) => {
+                        const badge = expiryBadge(lot.expiry_date);
+                        return (
+                          <div className="lot-row" key={lot.id}>
+                            <span aria-hidden="true">{lot.location_icon}</span>
+                            <div>
+                              <b>
+                                {lot.quantity} {lot.unit}
+                              </b>
+                              <small>
+                                {lot.location_name} · acheté le {formatDate(lot.purchase_date)}
+                                {lot.price ? ` · ${Number(lot.price).toFixed(2)} €` : ''}
+                              </small>
+                            </div>
+                            <span className={`expiry ${badge.cls}`}>{badge.text}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {formError && <div className="sa-alert sa-alert--error" style={{ margin: '0 26px 12px' }}>{formError}</div>}
+
+                <div className="modal-footer">
+                  {modal.confirmDelete ? (
+                    <>
+                      <button type="button" className="secondary-button" onClick={() => setModal({ ...modal, confirmDelete: false })}>
+                        Annuler
+                      </button>
+                      <button type="button" className="danger-button" onClick={removeProduct}>
+                        <Trash2 size={15} /> Confirmer la suppression
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-button danger-outline"
+                        onClick={() => setModal({ ...modal, confirmDelete: true })}
+                      >
+                        <Trash2 size={15} /> Supprimer
+                      </button>
+                      <button type="button" className="primary-button" onClick={() => openEdit(modal.product)}>
+                        <Pencil size={15} /> Modifier
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Formulaire create / edit */}
+            {(modal.mode === 'create' || modal.mode === 'edit') && (
+              <>
+                <button type="button" className="modal-close" onClick={() => setModal(null)} aria-label="Fermer">
+                  <X size={18} />
+                </button>
+                <div className="modal-heading">
+                  <span className="create-orb" aria-hidden="true">
+                    {modal.mode === 'create' ? <Plus size={18} /> : <Pencil size={18} />}
+                  </span>
+                  <div>
+                    <div className="eyebrow sage-text">GESTION DU STOCK</div>
+                    <h2>{modal.mode === 'create' ? 'Ajouter au stock' : `Modifier ${modal.product.name}`}</h2>
+                    <p>
+                      {modal.mode === 'create'
+                        ? 'Le produit apparaîtra immédiatement dans vos alertes et vos recherches.'
+                        : 'Changez le nom, la catégorie ou le seuil minimum.'}
+                    </p>
+                  </div>
+                </div>
+
+                <form
+                  className="profile-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    saveForm();
+                  }}
+                >
+                  <label>
+                    Nom du produit *
+                    <input
+                      name="name"
+                      required
+                      autoFocus
+                      value={modal.form.name}
+                      onChange={(e) => setField('name', e.target.value)}
+                      placeholder="Ex. pommes, riz, lait"
+                    />
+                  </label>
+                  <div className="form-two">
+                    <label>
+                      Marque
+                      <input
+                        value={modal.form.brand}
+                        onChange={(e) => setField('brand', e.target.value)}
+                        placeholder="Ex. Carrefour, Louis Durrel…"
+                      />
+                    </label>
+                    <label>
+                      Catégorie
+                      <input
+                        list="categories-suggest"
+                        value={modal.form.category}
+                        onChange={(e) => setField('category', e.target.value)}
+                        placeholder="Ex. Légumes"
+                      />
+                      <datalist id="categories-suggest">
+                        {CATEGORY_SUGGESTIONS.map((c) => (
+                          <option key={c} value={c} />
+                        ))}
+                      </datalist>
+                    </label>
+                  </div>
+                  <div className="form-two">
+                    <label>
+                      Unité
+                      <input
+                        list="units-suggest"
+                        value={modal.form.unit}
+                        onChange={(e) => setField('unit', e.target.value)}
+                        placeholder="Ex. pièces, g, L"
+                      />
+                      <datalist id="units-suggest">
+                        {UNIT_SUGGESTIONS.map((u) => (
+                          <option key={u} value={u} />
+                        ))}
+                      </datalist>
+                    </label>
+                    <label>
+                      Seuil minimum (alerte)
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={modal.form.min_threshold}
+                        onChange={(e) => setField('min_threshold', e.target.value)}
+                      />
+                      <small>
+                        En dessous : 🟠 orange. À zéro : 🔴 rouge. Tous emplacements confondus.
+                      </small>
+                    </label>
+                  </div>
+                  <label>
+                    Note (facultatif)
+                    <textarea
+                      rows={2}
+                      value={modal.form.note}
+                      onChange={(e) => setField('note', e.target.value)}
+                      placeholder="Ex. ouvrir avant le…"
+                    />
+                  </label>
+
+                  {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
+
+                  <div className="form-actions">
+                    <button type="button" className="secondary-button" onClick={() => setModal(null)}>
+                      Annuler
+                    </button>
+                    <button type="submit" className="primary-button">
+                      <Check size={16} /> {modal.mode === 'create' ? 'Ajouter au stock' : 'Enregistrer'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Stocks from './pages/Stocks.jsx';
 import Placeholder from './pages/Placeholder.jsx';
 
 /**
@@ -14,16 +15,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<Dashboard />} />
-        <Route
-          path="/stocks"
-          element={
-            <Placeholder
-              title="Stocks"
-              step={2}
-              description="Produits, quantités, seuils, recherche et filtres."
-            />
-          }
-        />
+        <Route path="/stocks" element={<Stocks />} />
         <Route
           path="/emplacements"
           element={
