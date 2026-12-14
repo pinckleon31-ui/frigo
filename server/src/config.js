@@ -47,7 +47,7 @@ export const config = {
   clientPort: Number(process.env.CLIENT_PORT || 5173),
   dbPath: resolveFromRoot(process.env.DB_PATH || 'server/data/stockai.db'),
   ollamaUrl: (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
-  ollamaModel: process.env.OLLAMA_MODEL || 'llama3.2',
+  ollamaModel: process.env.OLLAMA_MODEL || 'qwen3:4b',
   clientDist: path.join(rootDir, 'client', 'dist'),
 };
 

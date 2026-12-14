@@ -13,6 +13,7 @@
     "migrate": "node --disable-warning=ExperimentalWarning server/src/db/migrate.js",
     "start": "node --disable-warning=ExperimentalWarning server/src/index.js",
     "build": "npm run build -w client",
-    "test": "node --disable-warning=ExperimentalWarning --test \"server/tests/**/*.test.js\""
+    "test": "node --disable-warning=ExperimentalWarning --test \"server/tests/**/*.test.js\"",
+    "seed:test": "node scripts/seed-test.mjs"
   }
 }
