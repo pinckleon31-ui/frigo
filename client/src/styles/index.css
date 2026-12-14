@@ -2363,3 +2363,34 @@ html[data-theme='dark'] .stock-status.is-red {
   flex: 1; background: var(--paper); border: 1px solid var(--line); border-radius: 9px;
   padding: 9px 11px; font-size: 13px; font-family: inherit; color: var(--ink); min-width: 200px;
 }
+
+/* ---------- Ticket de caisse : photo + lignes d'import ---------- */
+.ticket-drop { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.ticket-photo {
+  max-width: 340px; max-height: 260px; border-radius: 12px;
+  border: 1px solid var(--line); object-fit: contain; background: var(--paper);
+}
+.ticket-items { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.ticket-row {
+  display: grid;
+  grid-template-columns: 24px minmax(140px, 1.6fr) 74px minmax(130px, 1fr) 150px 32px;
+  gap: 10px; align-items: center;
+  background: var(--paper); border: 1px solid var(--line);
+  border-radius: 11px; padding: 9px 12px;
+}
+.ticket-row.off { opacity: .45; }
+.ticket-head {
+  background: transparent; border: none; padding: 0 12px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: .1em; color: var(--ink-soft);
+}
+.ticket-row b { font-size: 13px; display: block; }
+.ticket-row small { font-size: 11px; color: var(--ink-soft); }
+.ticket-row input[type="number"], .ticket-row input[type="date"], .ticket-row select {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 8px; font-size: 13px; font-family: inherit; color: var(--ink); width: 100%;
+}
+.ticket-row input[type="checkbox"] { accent-color: var(--sage); width: 16px; height: 16px; }
+@media (max-width: 860px) {
+  .ticket-row { grid-template-columns: 24px 1fr 70px; }
+  .ticket-row > *:nth-child(4), .ticket-row > *:nth-child(5), .ticket-row > *:nth-child(6) { grid-column: span 1; }
+}
