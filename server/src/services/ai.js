@@ -176,6 +176,92 @@ export function applyActions(actions) {
 }
 
 /**
+ * Génération de recettes par l'IA (si connectée) — TOUJOURS validée
+ * côté serveur : allergies bloquées, disponibilité calculée sur le vrai stock.
+ */
+export async function generateRecipes(params = {}) {
+  const status = await getStatus();
+  if (!status.connected) {
+    throw httpError(503, 'IA hors ligne : la génération de recettes nécessite Ollama.');
+  }
+  const ctx = buildContext();
+  const data = await ollama('/api/chat', {
+    model: config.ollamaModel,
+    stream: false,
+    format: 'json',
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Tu es un chef familial français. Réponds UNIQUEMENT JSON : {"recipes":[{"id":"slug","title":"…","subtitle":"…","time":30,"prep":10,"cook":20,"difficulty":"Facile","servings":4,"calories":400,"protein":18,"cost":2.5,"allergens":["Lait"],"icon":"🍽️","tags":["…"],"ingredients":[{"name":"nom produit","amount":2,"unit":"pièce"}],"instructions":["étape 1","étape 2"]}]} — 3 recettes maximum, ingrédients simples en français.',
+      },
+      {
+        role: 'user',
+        content: `Demande : ${JSON.stringify(params)}\n\n${contextText(ctx)}`,
+      },
+    ],
+    options: { temperature: 0.7 },
+  });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(data.message?.content ?? '{}');
+  } catch {
+    throw httpError(502, 'Réponse IA illisible (JSON attendu).');
+  }
+  const recipes = Array.isArray(parsed.recipes) ? parsed.recipes.slice(0, 3) : [];
+  if (recipes.length === 0) throw httpError(502, 'L’IA n’a pas proposé de recette.');
+
+  // ---- Validation serveur : allergènes + disponibilité réelle ----
+  const { householdConstraints } = await import('./family.js');
+  const { listProductsWithStock } = await import('./stock.js');
+  const products = listProductsWithStock();
+  const { allergies } = householdConstraints();
+  const norm = (v) =>
+    String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const validated = recipes.map((r) => {
+    const allergens = Array.isArray(r.allergens) ? r.allergens : [];
+    const hit = allergens.find((a) =>
+      allergies.some((allergy) => {
+        const na = norm(a);
+        const nb = norm(allergy);
+        return na && nb && (na.includes(nb) || nb.includes(na));
+      })
+    );
+    const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : []).map((ing) => {
+      const target = norm(ing.name);
+      const matched = target.length >= 3 ? products.find((p) => norm(p.name).includes(target)) : null;
+      return {
+        ...ing,
+        in_stock: Boolean(matched && matched.total_quantity > 0),
+        matched_name: matched?.name ?? null,
+      };
+    });
+    return {
+      ...r,
+      source: 'ai',
+      blocked: Boolean(hit),
+      blocked_reason: hit ? `Allergie déclarée : ${hit}` : null,
+      missing_count: ingredients.filter((i) => !i.in_stock).length,
+      ingredients_status: ingredients.map((i) => ({
+        name: i.name,
+        amount: i.amount,
+        unit: i.unit,
+        state: i.in_stock ? 'ok' : 'missing',
+        matched_name: i.matched_name,
+        needed: i.amount,
+        available: i.in_stock ? 1 : 0,
+        unit_match: true,
+        urgent: false,
+      })),
+    };
+  });
+
+  return { recipes: validated, model: status.model };
+}
+
+/**
  * Remplissage de la liste de courses :
  *  1. analyse de récurrence en CODE (toujours disponible) ;
  *  2. si Ollama est connecté, l'IA propose des ajustements de quantités

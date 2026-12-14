@@ -4,7 +4,7 @@
  */
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
-import { getStatus, chat, applyActions, fillShoppingWithAI } from '../services/ai.js';
+import { getStatus, chat, applyActions, fillShoppingWithAI, generateRecipes } from '../services/ai.js';
 
 const router = Router();
 
@@ -27,6 +27,13 @@ router.post(
   '/actions/apply',
   asyncHandler((req, res) => {
     res.json(applyActions(req.body?.actions));
+  })
+);
+
+router.post(
+  '/recipes',
+  asyncHandler(async (req, res) => {
+    res.json(await generateRecipes(req.body ?? {}));
   })
 );
 

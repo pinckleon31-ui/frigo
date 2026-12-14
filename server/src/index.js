@@ -20,6 +20,7 @@ import shoppingRouter from './routes/shopping.js';
 import familyRouter from './routes/family.js';
 import historyRouter from './routes/history.js';
 import aiRouter from './routes/ai.js';
+import recipesRouter from './routes/recipes.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 // 1. Migrations puis seeds (structure des espaces)
@@ -55,6 +56,7 @@ app.use('/api/shopping', shoppingRouter);
 app.use('/api/family', familyRouter);
 app.use('/api/history', historyRouter);
 app.use('/api/ai', aiRouter);
+app.use('/api/recipes', recipesRouter);
 
 // 5. En production, sert le build du client si présent
 if (fs.existsSync(config.clientDist)) {
