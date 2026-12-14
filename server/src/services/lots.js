@@ -21,6 +21,33 @@ function checkDate(value, label) {
   return s;
 }
 
+/** Tous les lots actifs (avec produit + emplacement) — onglet Lots. */
+export function listAllLots({ location_id, expiring_days } = {}) {
+  const params = [];
+  let where = 'l.quantity > 0 AND p.active = 1';
+  if (location_id) {
+    where += ' AND l.location_id = ?';
+    params.push(Number(location_id));
+  }
+  if (expiring_days) {
+    where += " AND l.expiry_date IS NOT NULL AND date(l.expiry_date) <= date('now', ?)";
+    params.push(`+${Number(expiring_days)} days`);
+  }
+  const rows = db.all(
+    `SELECT l.id, l.quantity, l.unit, l.purchase_date, l.expiry_date, l.price, l.note,
+            p.id AS product_id, p.name AS product_name, p.brand, p.min_threshold,
+            loc.id AS location_id, loc.name AS location_name, loc.icon AS location_icon,
+            CAST(julianday(date(l.expiry_date)) - julianday(date('now')) AS INTEGER) AS days_left
+     FROM lots l
+     JOIN products p ON p.id = l.product_id
+     JOIN locations loc ON loc.id = l.location_id
+     WHERE ${where}
+     ORDER BY (l.expiry_date IS NULL), l.expiry_date ASC, p.name COLLATE NOCASE`,
+    ...params
+  );
+  return rows;
+}
+
 /** Ajoute un lot à un produit (réapprovisionnement). */
 export function addLot({ product_id, location_id, quantity, unit, purchase_date, expiry_date, price }) {
   const product = db.get('SELECT * FROM products WHERE id = ? AND active = 1', Number(product_id));

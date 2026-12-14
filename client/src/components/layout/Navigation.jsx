@@ -160,6 +160,7 @@ export function Sidebar({ onNavigate }) {
       </div>
       <NavGroups onNavigate={onNavigate} />
       <div className="sidebar-spacer" />
+      <SidebarAIStatus />
       <div className="sidebar-sync">
         <span className="status-dot" aria-hidden="true" />
         <div>
@@ -167,17 +168,47 @@ export function Sidebar({ onNavigate }) {
           <small>Base SQLite · 100 % local</small>
         </div>
       </div>
-      <div className="sidebar-user">
+      <NavLink to="/famille" className="sidebar-user" onClick={onNavigate} title="Comptes familiaux">
         <span className="avatar" style={{ '--avatar': '#4f8a69' }}>
           🏠
         </span>
         <div>
           <b>Foyer</b>
-          <small>Comptes familiaux à venir</small>
+          <small>Profils, allergies & rôles</small>
         </div>
         <ChevronRight size={15} aria-hidden="true" />
-      </div>
+      </NavLink>
     </aside>
+  );
+}
+
+/** Statut IA visible en permanence (polling léger). */
+function SidebarAIStatus() {
+  const [status, setStatus] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      apiGet('/api/ai/status')
+        .then((s) => alive && setStatus(s))
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 15000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, []);
+  const online = status?.connected;
+  return (
+    <NavLink to="/assistant" className="sidebar-sync ai" title="Ouvrir l’assistant IA">
+      <span className={'status-dot' + (online ? '' : ' is-off')} aria-hidden="true" />
+      <div>
+        <b>IA locale · {status === null ? '…' : online ? 'en ligne' : 'hors ligne'}</b>
+        <small>
+          {online ? `${status.model}` : 'Ollama non détecté — cliquez pour le guide'}
+        </small>
+      </div>
+    </NavLink>
   );
 }
 

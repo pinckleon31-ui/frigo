@@ -3,9 +3,21 @@
  */
 import { Router } from 'express';
 import { asyncHandler } from '../middleware/error.js';
-import { addLot, updateLot } from '../services/lots.js';
+import { addLot, updateLot, listAllLots } from '../services/lots.js';
 
 const router = Router();
+
+router.get(
+  '/',
+  asyncHandler((req, res) => {
+    res.json(
+      listAllLots({
+        location_id: req.query.location_id,
+        expiring_days: req.query.expiring_days,
+      })
+    );
+  })
+);
 
 router.post(
   '/',
