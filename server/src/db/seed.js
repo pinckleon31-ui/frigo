@@ -21,4 +21,11 @@ export function seedLocations() {
       loc.sort_order
     );
   }
+
+  // Liste de courses active par défaut (structure, pas un faux produit)
+  db.run(
+    `INSERT INTO shopping_list (name, active)
+     SELECT 'Courses du foyer', 1
+     WHERE NOT EXISTS (SELECT 1 FROM shopping_list WHERE active = 1);`
+  );
 }

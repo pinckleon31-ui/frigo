@@ -12,6 +12,7 @@
     "dev": "node --disable-warning=ExperimentalWarning scripts/dev.js",
     "migrate": "node --disable-warning=ExperimentalWarning server/src/db/migrate.js",
     "start": "node --disable-warning=ExperimentalWarning server/src/index.js",
-    "build": "npm run build -w client"
+    "build": "npm run build -w client",
+    "test": "node --disable-warning=ExperimentalWarning --test \"server/tests/**/*.test.js\""
   }
 }
