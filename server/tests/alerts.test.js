@@ -88,7 +88,7 @@ test('lot lointain (> 7 jours) → aucune alerte de péremption', () => {
     name: 'Confiture',
     initial_quantity: 1,
     unit: 'pot',
-    location_id: db.get(`SELECT id FROM locations WHERE name = 'Placard'`).id,
+    location_id: db.get(`SELECT id FROM locations WHERE name = 'Cave'`).id,
     expiry_date: datePlusDays(120),
   });
   const { items } = getAlerts();

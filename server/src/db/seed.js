@@ -7,8 +7,8 @@ import { db } from './connection.js';
 
 const DEFAULT_LOCATIONS = [
   { name: 'Frigo', icon: '🧊', sort_order: 10 },
-  { name: 'Placard', icon: '🥫', sort_order: 20 },
-  { name: 'Cave / Réserve', icon: '🍇', sort_order: 30 },
+  { name: 'Cave', icon: '🍇', sort_order: 20 },
+  { name: 'Congélateur', icon: '❄️', sort_order: 30 },
 ];
 
 export function seedLocations() {

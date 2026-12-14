@@ -27,7 +27,7 @@ ensureMigrated({ silent: true });
 seedLocations();
 
 const frigo = () => db.get(`SELECT id FROM locations WHERE name = 'Frigo'`);
-const placard = () => db.get(`SELECT id FROM locations WHERE name = 'Placard'`);
+const placard = () => db.get(`SELECT id FROM locations WHERE name = 'Cave'`);
 
 // ===================== Emplacements =====================
 
@@ -38,9 +38,9 @@ test('emplacements : les 3 espaces existent + création/refus doublon', async ()
   const locs = listLocations();
   assert.equal(locs.length, 3);
 
-  const created = createLocation({ name: 'Congélateur', icon: '❄️' });
+  const created = createLocation({ name: 'Bocal de test', icon: '🫙' });
   assert.ok(created.id);
-  assert.throws(() => createLocation({ name: 'Congélateur' }), /existe déjà/);
+  assert.throws(() => createLocation({ name: 'Bocal de test' }), /existe déjà/);
   assert.throws(() => createLocation({ name: '  ' }), /obligatoire/);
 
   // vide → supprimable

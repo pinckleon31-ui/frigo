@@ -63,7 +63,7 @@ test('modification du seuil recalcule le statut', () => {
 
 test('fiche produit : lots triés par péremption + total', () => {
   const p = createProduct({ name: 'Pâtes', unit: 'g', min_threshold: 0 });
-  const placard = db.get(`SELECT id FROM locations WHERE name = 'Placard'`);
+  const placard = db.get(`SELECT id FROM locations WHERE name = 'Cave'`);
   db.run(
     `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date, expiry_date)
      VALUES (?, ?, 500, 'g', date('now'), date('now', '+90 days'))`,
@@ -88,7 +88,7 @@ test('fiche produit : lots triés par péremption + total', () => {
 test('liste : quantités tous emplacements + lieux + statut', () => {
   const p = createProduct({ name: 'Courgettes', min_threshold: 3 });
   const frigo = db.get(`SELECT id FROM locations WHERE name = 'Frigo'`);
-  const cave = db.get(`SELECT id FROM locations WHERE name = 'Cave / Réserve'`);
+  const cave = db.get(`SELECT id FROM locations WHERE name = 'Congélateur'`);
   db.run(
     `INSERT INTO lots (product_id, location_id, quantity, unit, purchase_date) VALUES (?, ?, 2, 'pièce', date('now'))`,
     p.id,
@@ -106,7 +106,7 @@ test('liste : quantités tous emplacements + lieux + statut', () => {
   assert.equal(row.locations.length, 2);
   assert.deepEqual(
     row.locations.map((l) => l.name).sort(),
-    ['Cave / Réserve', 'Frigo']
+    ['Congélateur', 'Frigo']
   );
 });
 
