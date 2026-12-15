@@ -7,7 +7,6 @@ import {
   Package,
   MapPin,
   Layers,
-  ArrowLeftRight,
   ShoppingCart,
   BellRing,
   Bot,
@@ -37,7 +36,6 @@ export const navGroups = [
     items: [
       { to: '/stocks', label: 'Stocks', icon: Package, subtitle: 'Produits, emplacements et péremptions — tout dans la fiche' },
       { to: '/lots', label: 'Lots', icon: Layers, subtitle: 'Quantités et dates de péremption, lot par lot' },
-      { to: '/mouvements', label: 'Déplacements & conso.', icon: ArrowLeftRight, subtitle: 'Déplacer ou consommer — toujours après validation' },
       { to: '/courses', label: 'Courses', icon: ShoppingCart, subtitle: 'Les achats à prévoir, sans doublons' },
       { to: '/alertes', label: 'Alertes & péremptions', icon: BellRing, subtitle: 'Seuils, statuts 🟢🟠🔴 et dates courtes' },
     ],

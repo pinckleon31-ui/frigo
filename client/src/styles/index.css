@@ -2449,3 +2449,14 @@ html[data-theme='dark'] .stock-status.is-red {
 .photo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .photo-pick { position: relative; overflow: hidden; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- Fiche produit : édition de quantité par lot ---------- */
+.lot-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; flex: 1; }
+.lot-qty-edit { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 700; color: var(--ink-soft); }
+.lot-qty-edit input {
+  width: 78px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; font-size: 13px; font-weight: 700;
+  font-family: inherit; text-align: center; color: var(--ink); outline: none;
+}
+.lot-qty-edit input:focus { border-color: var(--sage); box-shadow: 0 0 0 3px var(--sage-soft); }
+.lot-qty-edit b { font-size: 11.5px; color: var(--ink-soft); }

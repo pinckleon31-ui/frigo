@@ -441,6 +441,16 @@ export default function Stocks() {
                         : '🔴 Stock critique'}
                   </span>
                   <div className="detail-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={modal.product.total_quantity <= 0}
+                      onClick={() =>
+                        setModal({ mode: 'use', product: modal.product, useQty: 1 })
+                      }
+                    >
+                      <Utensils size={14} /> J’ai utilisé
+                    </button>
                     <button type="button" className="secondary-button" onClick={() => openEdit(modal.product)}>
                       <Pencil size={14} /> Modifier
                     </button>
@@ -510,15 +520,40 @@ export default function Stocks() {
                         return (
                           <div className="lot-row" key={lot.id}>
                             <span aria-hidden="true">{lot.location_icon}</span>
-                            <div>
-                              <b>
-                                {lot.quantity} {lot.unit}
-                              </b>
+                            <div className="lot-main">
                               <small>
                                 {lot.location_name} · acheté le {formatDate(lot.purchase_date)}
                                 {lot.expiry_estimated ? ' · 📅 date estimée' : ''}
                                 {lot.price ? ` · ${Number(lot.price).toFixed(2)} €` : ''}
                               </small>
+                              <span className="lot-qty-edit">
+                                Quantité :
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  defaultValue={lot.quantity}
+                                  key={`${lot.id}-${lot.quantity}`}
+                                  aria-label={`Quantité du lot ${lot.location_name}`}
+                                  onBlur={async (e) => {
+                                    const v = Number(e.target.value);
+                                    if (Number.isNaN(v) || v < 0) return;
+                                    if (v === Number(lot.quantity)) return;
+                                    try {
+                                      await apiSend(`/api/lots/${lot.id}`, 'PUT', { quantity: v });
+                                      showToast(`Quantité mise à jour : ${v} ${lot.unit}.`);
+                                      const fresh = await apiGet(`/api/products/${modal.product.id}`);
+                                      setModal({ ...modal, product: fresh });
+                                      load();
+                                      notifyDataChanged();
+                                    } catch (err) {
+                                      showToast(err.message);
+                                      e.target.value = lot.quantity;
+                                    }
+                                  }}
+                                />
+                                <b>{lot.unit}</b>
+                              </span>
                             </div>
                             <span className={`expiry ${badge.cls}`}>{badge.text}</span>
                           </div>
