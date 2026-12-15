@@ -895,6 +895,20 @@ export default function Stocks() {
                       placeholder="Ex. ouvrir avant le…"
                     />
                   </label>
+                  {modal.mode === 'create' && (
+                    <label>
+                      Date de péremption
+                      <input
+                        type="date"
+                        value={modal.form.expiry_date}
+                        onChange={(e) => setField('expiry_date', e.target.value)}
+                      />
+                      <small>
+                        ⏰ Demandez-la dès l’ajout : elle déclenche une alerte dans les 7 jours.
+                        {' '}Laisser vide = date estimée selon la catégorie.
+                      </small>
+                    </label>
+                  )}
 
                   {modal.mode === 'create' && (
                     <div className="initial-stock">
@@ -931,28 +945,17 @@ export default function Stocks() {
                           <small>Requis si quantité &gt; 0 (Frigo par défaut).</small>
                         </label>
                       </div>
-                      <div className="form-two">
-                        <label>
-                          Date de péremption
-                          <input
-                            type="date"
-                            value={modal.form.expiry_date}
-                            onChange={(e) => setField('expiry_date', e.target.value)}
-                          />
-                          <small>Déclenche une notification ⏰ dans les 7 jours.</small>
-                        </label>
-                        <label>
-                          Prix payé (facultatif)
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={modal.form.price}
-                            onChange={(e) => setField('price', e.target.value)}
-                            placeholder="Ex. 2,49"
-                          />
-                        </label>
-                      </div>
+                      <label>
+                        Prix payé (facultatif)
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={modal.form.price}
+                          onChange={(e) => setField('price', e.target.value)}
+                          placeholder="Ex. 2,49"
+                        />
+                      </label>
                     </div>
                   )}
 

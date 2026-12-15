@@ -13,6 +13,22 @@ const QUICK_PROMPTS = [
 
 export default function Assistant() {
   const [status, setStatus] = useState(null);
+  const [testing, setTesting] = useState(false);
+
+  async function retest() {
+    setTesting(true);
+    try {
+      const st = await apiGet('/api/ai/status');
+      setStatus(st);
+      if (st.connected && st.model_available) showToast('IA connectée ✓');
+      else if (st.connected) showToast('Ollama tourne mais le modèle manque.');
+      else showToast('Ollama toujours injoignable.');
+    } catch {
+      showToast('Impossible de tester la connexion.');
+    } finally {
+      setTesting(false);
+    }
+  }
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
@@ -90,10 +106,15 @@ export default function Assistant() {
                   : 'Hors ligne — démarrez Ollama pour activer le chat (voir le guide docs/relier-l-ia.md).'}
             </p>
           </div>
-          <span className={'ai-pill big' + (online ? ' is-on' : '')}>
-            <span className={'status-dot' + (online ? '' : ' is-off')} />
-            {online ? 'IA connectée' : 'IA hors ligne'}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" className="secondary-button" onClick={retest} disabled={testing}>
+              {testing ? 'Test en cours…' : '🔄 Re-tester la connexion'}
+            </button>
+            <span className={'ai-pill big' + (online ? ' is-on' : '')}>
+              <span className={'status-dot' + (online ? '' : ' is-off')} />
+              {online ? 'IA connectée' : 'IA hors ligne'}
+            </span>
+          </div>
         </div>
 
         {!online && status && (
@@ -103,8 +124,24 @@ export default function Assistant() {
               <b>Ollama n’est pas joignable ({status.url}).</b>
               <br />
               <small>
-                Installez Ollama, lancez <code>ollama pull {status.model}</code> puis <code>ollama serve</code>.
-                En attendant, la liste de courses et les alertes fonctionnent déjà sans IA (calculs locaux).
+                1) Installez Ollama depuis ollama.com · 2) Dans un terminal : <code>ollama pull {status.model}</code>{' '}
+                · 3) <code>ollama serve</code> (ou l’icône Ollama dans la barre des tâches).
+                <br />
+                En attendant, alertes, seuils et liste de courses fonctionnent déjà sans IA (calculs locaux).
+              </small>
+            </div>
+          </div>
+        )}
+
+        {online && status && !status.model_available && (
+          <div className="sa-alert" style={{ background: 'var(--gold-soft)', marginBottom: 16 }}>
+            <span aria-hidden="true">📦</span>
+            <div>
+              <b>Ollama tourne, mais le modèle {status.model} n’est pas installé.</b>
+              <br />
+              <small>
+                Lancez : <code>ollama pull {status.model}</code> — puis cliquez sur « Re-tester la connexion ».
+                {status.models?.length ? <> Modèles détectés : {status.models.join(', ')}.</> : null}
               </small>
             </div>
           </div>

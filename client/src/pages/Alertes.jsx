@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, Settings2, ArrowRight } from 'lucide-react';
+import { Bell, Settings2, ArrowRight, ShoppingCart } from 'lucide-react';
 import { apiGet, apiSend } from '../api/client.js';
 import { emojiFor } from '../utils/emoji.js';
 import { showToast } from '../utils/toast.js';
@@ -21,6 +21,22 @@ export default function Alertes() {
   }, []);
 
   useEffect(load, [load]);
+
+  async function addToShoppingList(alert, product) {
+    try {
+      await apiSend('/api/shopping', 'POST', {
+        product_id: product?.id ?? undefined,
+        label: alert.title,
+        // Quantité = seuil minimal du produit (jamais un nombre d’achats passé)
+        quantity: product?.min_threshold || 1,
+        unit: product?.unit || 'unité',
+      });
+      showToast('Ajouté à la liste de courses — quantité = seuil minimal.');
+      notifyDataChanged();
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
 
   async function saveThreshold() {
     if (!editing) return;
@@ -92,6 +108,14 @@ export default function Alertes() {
                         <b>{a.title}</b>
                         <small>{a.message}</small>
                       </div>
+                      <button
+                        type="button"
+                        className="stock-edit-button"
+                        title="Proposer l’achat sur la liste de courses (quantité = seuil minimal)"
+                        onClick={() => addToShoppingList(a, product)}
+                      >
+                        <ShoppingCart size={13} /> Liste
+                      </button>
                       {isEditing ? (
                         <span className="threshold-edit">
                           <input
