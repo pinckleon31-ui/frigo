@@ -179,7 +179,18 @@ export default function Stocks() {
 
   function openDetail(product) {
     setFormError(null);
+    // Affichage immédiat avec la ligne de la liste…
     setModal({ mode: 'detail', product, confirmDelete: false });
+    // …puis enrichissement avec les lots (champ absent de la liste)
+    apiGet(`/api/products/${product.id}`)
+      .then((fresh) =>
+        setModal((m) =>
+          m && m.mode === 'detail' && m.product.id === product.id ? { ...m, product: fresh } : m
+        )
+      )
+      .catch(() => {
+        /* la ligne suffit si l'enrichissement échoue */
+      });
   }
 
   function openEdit(product) {
@@ -508,14 +519,14 @@ export default function Stocks() {
                     <Layers size={15} />
                     <b>Lots en stock</b>
                   </div>
-                  {modal.product.lots.length === 0 ? (
+                  {(modal.product.lots?.length ?? 0) === 0 ? (
                     <p className="sa-muted" style={{ fontSize: 12 }}>
                       Aucun lot actuel — ce produit sera approvisionné lors de vos prochaines courses
                       validées.
                     </p>
                   ) : (
                     <div className="lots-list">
-                      {modal.product.lots.map((lot) => {
+                      {(modal.product.lots ?? []).map((lot) => {
                         const badge = expiryBadge(lot.expiry_date);
                         return (
                           <div className="lot-row" key={lot.id}>
