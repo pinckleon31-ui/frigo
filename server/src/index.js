@@ -46,7 +46,8 @@ app.use((req, res, next) => {
 });
 
 // 4. Photos de profil (servies en local, jamais sur Internet)
-app.use('/uploads', express.static(path.join(process.cwd(), 'server', 'data', 'uploads')));
+fs.mkdirSync(config.uploadsDir, { recursive: true });
+app.use('/uploads', express.static(config.uploadsDir));
 
 // 5. Routes
 app.use('/api/health', healthRouter);
@@ -71,9 +72,13 @@ if (fs.existsSync(config.clientDist)) {
 app.use('/api', notFound);
 app.use(errorHandler);
 
-// 7. Écoute — 0.0.0.0 pour être accessible depuis les appareils du réseau local
-app.listen(config.port, '0.0.0.0', () => {
-  console.log(`[server] ✅ StockAI API démarrée → http://0.0.0.0:${config.port}/api`);
-  console.log(`[server]    base SQLite : ${config.dbPath}`);
-  console.log(`[server]    Ollama      : ${config.ollamaUrl} (modèle: ${config.ollamaModel})`);
-});
+// 7. Écoute — uniquement en local (sur Vercel, api/index.js exporte l'app)
+if (!config.isVercel) {
+  app.listen(config.port, '0.0.0.0', () => {
+    console.log(`[server] ✅ StockAI API démarrée → http://0.0.0.0:${config.port}/api`);
+    console.log(`[server]    base SQLite : ${config.dbPath}`);
+    console.log(`[server]    Ollama      : ${config.ollamaUrl} (modèle: ${config.ollamaModel})`);
+  });
+}
+
+export default app;

@@ -4,6 +4,7 @@
  */
 import { db } from '../db/connection.js';
 import fs from 'node:fs';
+import { config } from '../config.js';
 import path from 'node:path';
 import { httpError } from '../middleware/error.js';
 
@@ -67,7 +68,7 @@ export function uploadPhoto(id, dataUrl) {
   const ext = m[1] === 'png' ? 'png' : m[1] === 'webp' ? 'webp' : 'jpg';
   if (m[2].length > 4_500_000) throw httpError(400, 'Image trop lourde (4 Mo max).');
 
-  const dir = path.join(process.cwd(), 'server', 'data', 'uploads');
+  const dir = config.uploadsDir;
   fs.mkdirSync(dir, { recursive: true });
   const filename = `profile-${Number(id)}-${Date.now()}.${ext}`;
   fs.writeFileSync(path.join(dir, filename), Buffer.from(m[2], 'base64'));

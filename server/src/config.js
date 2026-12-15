@@ -41,11 +41,23 @@ function resolveFromRoot(p) {
   return path.isAbsolute(p) ? p : path.resolve(rootDir, p);
 }
 
+// Sur Vercel (serverless), le système de fichiers du bundle est en lecture
+// seule : on stocke SQLite et les photos dans /tmp. À chaque redémarrage à
+// froid, la base est recréée depuis les migrations + seed (version démo) ;
+// la version durable reste l'installation locale.
+const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
+const dataDir = isVercel ? '/tmp/stockai' : resolveFromRoot('server/data');
+
 export const config = {
   rootDir,
+  isVercel,
+  dataDir,
+  uploadsDir: path.join(dataDir, 'uploads'),
   port: Number(process.env.PORT || 3001),
   clientPort: Number(process.env.CLIENT_PORT || 5173),
-  dbPath: resolveFromRoot(process.env.DB_PATH || 'server/data/stockai.db'),
+  dbPath: process.env.DB_PATH
+    ? resolveFromRoot(process.env.DB_PATH)
+    : path.join(dataDir, 'stockai.db'),
   ollamaUrl: (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
   ollamaModel: process.env.OLLAMA_MODEL || 'qwen3:4b',
   clientDist: path.join(rootDir, 'client', 'dist'),
