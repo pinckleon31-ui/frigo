@@ -31,12 +31,13 @@ const placard = () => db.get(`SELECT id FROM locations WHERE name = 'Cave'`);
 
 // ===================== Emplacements =====================
 
-test('emplacements : les 3 espaces existent + création/refus doublon', async () => {
+test('emplacements : les 4 espaces existent (Frigo, Cave, Congélateur, Placard) + création/refus doublon', async () => {
   const { listLocations, createLocation, deleteLocation } = await import(
     '../src/services/locations.js'
   );
   const locs = listLocations();
-  assert.equal(locs.length, 3);
+  assert.equal(locs.length, 4);
+  assert.ok(locs.some((l) => l.name === 'Placard'), 'Placard manquant');
 
   const created = createLocation({ name: 'Bocal de test', icon: '🫙' });
   assert.ok(created.id);
@@ -45,7 +46,7 @@ test('emplacements : les 3 espaces existent + création/refus doublon', async ()
 
   // vide → supprimable
   deleteLocation(created.id);
-  assert.equal(listLocations().length, 3);
+  assert.equal(listLocations().length, 4);
 });
 
 test('emplacements : suppression refusée si des lots y sont', async () => {

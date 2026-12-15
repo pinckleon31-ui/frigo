@@ -9,6 +9,7 @@ const DEFAULT_LOCATIONS = [
   { name: 'Frigo', icon: '🧊', sort_order: 10 },
   { name: 'Cave', icon: '🍇', sort_order: 20 },
   { name: 'Congélateur', icon: '❄️', sort_order: 30 },
+  { name: 'Placard', icon: '🥫', sort_order: 40 },
 ];
 
 export function seedLocations() {
