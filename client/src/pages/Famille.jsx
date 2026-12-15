@@ -59,6 +59,8 @@ export default function Famille() {
     setModal({
       mode: 'edit',
       id: m.id,
+      photo: m.photo ?? '',
+      photoData: null,
       form: {
         name: m.name,
         role: m.role,
@@ -77,10 +79,16 @@ export default function Famille() {
     setFormError(null);
     try {
       if (modal.mode === 'create') {
-        await apiSend('/api/family', 'POST', modal.form);
+        const created = await apiSend('/api/family', 'POST', modal.form);
+        if (modal.photoData) {
+          await apiSend(`/api/family/${created.id}/photo`, 'POST', { photo: modal.photoData });
+        }
         showToast(`${modal.form.name} a rejoint le foyer.`);
       } else {
         await apiSend(`/api/family/${modal.id}`, 'PUT', modal.form);
+        if (modal.photoData) {
+          await apiSend(`/api/family/${modal.id}/photo`, 'POST', { photo: modal.photoData });
+        }
         showToast('Profil mis à jour.');
       }
       setModal(null);
@@ -149,7 +157,7 @@ export default function Famille() {
               <article className="member-card" key={m.id}>
                 <div className="member-top">
                   <span className="large-avatar" style={{ '--avatar': m.color }}>
-                    {initials(m.name)}
+                    {m.photo ? <img src={m.photo} alt="" /> : initials(m.name)}
                   </span>
                   <div>
                     <h3>{m.name}</h3>
@@ -317,6 +325,41 @@ export default function Famille() {
                   placeholder="Ex. textures séparées, sans gluten…"
                 />
               </label>
+              <div className="photo-field">
+                <span>Photo de profil</span>
+                <div className="photo-row">
+                  <span className="large-avatar small" style={{ '--avatar': modal.form.color }}>
+                    {modal.photoData ? (
+                      <img src={modal.photoData} alt="" />
+                    ) : modal.photo ? (
+                      <img src={modal.photo} alt="" />
+                    ) : initials(modal.form.name || '?')}
+                  </span>
+                  <label className="secondary-button photo-pick">
+                    📷 Choisir une photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => setModal((m) => ({ ...m, photoData: reader.result }));
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {(modal.photoData || modal.photo) && (
+                    <button
+                      type="button"
+                      className="quiet-button"
+                      onClick={() => setModal((m) => ({ ...m, photoData: null, photo: '' }))}
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </div>
+              </div>
               {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
               <div className="form-actions">
                 <button type="button" className="secondary-button" onClick={() => setModal(null)}>

@@ -6,6 +6,7 @@
  */
 import express from 'express';
 import fs from 'node:fs';
+import path from 'node:path';
 import { config } from './config.js';
 import { ensureMigrated } from './db/migrate.js';
 import { seedLocations } from './db/seed.js';
@@ -44,7 +45,10 @@ app.use((req, res, next) => {
   next();
 });
 
-// 4. Routes
+// 4. Photos de profil (servies en local, jamais sur Internet)
+app.use('/uploads', express.static(path.join(process.cwd(), 'server', 'data', 'uploads')));
+
+// 5. Routes
 app.use('/api/health', healthRouter);
 app.use('/api/stats', statsRouter);
 app.use('/api/products', productsRouter);

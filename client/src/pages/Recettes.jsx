@@ -29,7 +29,11 @@ function RecipeCard({ recipe, onOpen }) {
       </span>
       <div>
         <div className="recipe-badges">
-          {recipe.source === 'ai' && <span className="badge badge-gold">✦ Inventée par l’IA</span>}
+          {recipe.source === 'ai' && (
+            <span className="badge badge-gold">
+              ✦ IA · {recipe.source_mode === 'stock' ? 'stock' : recipe.source_mode === 'courses' ? 'courses' : 'stock+cours'}
+            </span>
+          )}
           {recipe.is_favorite && (
             <span className="badge badge-gold">
               <Star size={11} fill="currentColor" /> Favori
@@ -65,7 +69,7 @@ export default function Recettes() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRecipes, setAiRecipes] = useState(null);
   const [rating, setRating] = useState(0);
-  const [params, setParams] = useState({ servings: 4, moment: 'soir', hunger: 'normal', budget: '€€' });
+  const [params, setParams] = useState({ servings: 4, moment: 'soir', hunger: 'normal', budget: '€€', source: 'both' });
 
   const load = useCallback((s) => {
     apiGet(`/api/recipes?servings=${s ?? 4}`).then(setRecipes).catch((e) => showToast(e.message));
@@ -247,8 +251,8 @@ export default function Recettes() {
             <div>
               <b>Inventer 3 recettes avec l’IA</b>
               <small>
-                Elle compose à partir de <b>votre stock</b> (ce qui périme vite d’abord), des goûts de votre foyer et
-                de vos réglages — jamais un catalogue.
+                Elle compose avec <b>ce que vous choisissez</b> : le stock (ce qui périme vite d’abord), les articles
+                de vos prochaines courses, ou les deux — toujours selon les goûts de votre foyer. Jamais un catalogue.
               </small>
             </div>
             <button type="button" className="primary-button" onClick={generateWithAI} disabled={aiBusy || !status?.connected}>
@@ -298,6 +302,24 @@ export default function Recettes() {
                   type="button"
                   className={'param-chip' + (params.hunger === v ? ' on' : '')}
                   onClick={() => setParams({ ...params, hunger: v })}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+
+            <fieldset>
+              <legend>Ingrédients</legend>
+              {[
+                ['stock', '📦 Du stock'],
+                ['courses', '🛒 Des courses'],
+                ['both', '📦🛒 Les deux'],
+              ].map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={'param-chip' + (params.source === v ? ' on' : '')}
+                  onClick={() => setParams({ ...params, source: v })}
                 >
                   {label}
                 </button>

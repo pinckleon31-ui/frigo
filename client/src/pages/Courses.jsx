@@ -221,6 +221,22 @@ export default function Courses() {
                 {list.counts.bought} acheté{list.counts.bought > 1 ? 's' : ''} · {list.counts.declined} refusé
                 {list.counts.declined > 1 ? 's' : ''}
               </p>
+              <div className="shop-progress">
+                <div className="bar">
+                  <i
+                    style={{
+                      width: `${
+                        list.counts.todo + list.counts.bought === 0
+                          ? 0
+                          : Math.round((list.counts.bought / (list.counts.todo + list.counts.bought)) * 100)
+                      }%`,
+                    }}
+                  />
+                </div>
+                <span>
+                  {list.counts.bought}/{list.counts.todo + list.counts.bought} faits
+                </span>
+              </div>
             </div>
             <button type="button" className="quiet-button" onClick={() => generate(true)} disabled={generating}>
               <Sparkles size={13} /> Compléter

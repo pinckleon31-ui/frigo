@@ -193,20 +193,35 @@ export async function generateRecipes(params = {}) {
   const moment = ['matin', 'midi', 'soir'].includes(params.moment) ? params.moment : 'soir';
   const hunger = ['normal', 'faim'].includes(params.hunger) ? params.hunger : 'normal';
   const budget = ['€', '€€', '€€€'].includes(params.budget) ? params.budget : '€€';
+  const sourceMode = ['stock', 'courses', 'both'].includes(params.source) ? params.source : 'both';
 
   const ctx = buildContext();
   const { listProductsWithStock } = await import('./stock.js');
+  const { getShoppingList } = await import('./shopping.js');
 
-  // ---- Stock avec urgence péremption (« à manger vite » d'abord) ----
-  const urgency = new Map();
-  for (const e of ctx.expiring) urgency.set(e.title.split(' périme')[0].toLowerCase(), e.title);
-  const stockLines = listProductsWithStock().map((p) => {
-    const days = p.earliest_expiry
-      ? Math.round((new Date(p.earliest_expiry) - new Date()) / 86400000)
-      : null;
-    const flag = days !== null && days <= 3 ? ' ⚠À MANGER VITE' : days !== null && days <= 7 ? ' (péremption proche)' : '';
-    return `- ${p.name} : ${p.total_quantity} ${p.unit} en stock${flag}`;
-  });
+  // ---- Stock réel avec urgence péremption (« à manger vite » d'abord) ----
+  const stockLines =
+    sourceMode === 'courses'
+      ? []
+      : listProductsWithStock().map((p) => {
+          const days = p.earliest_expiry
+            ? Math.round((new Date(p.earliest_expiry) - new Date()) / 86400000)
+            : null;
+          const flag =
+            days !== null && days <= 3
+              ? ' ⚠À MANGER VITE'
+              : days !== null && days <= 7
+                ? ' (péremption proche)'
+                : '';
+          return `- ${p.name} : ${p.total_quantity} ${p.unit} en stock${flag}`;
+        });
+
+  // ---- Liste de courses (articles à acheter) ----
+  const shop = getShoppingList();
+  const shopLines =
+    sourceMode === 'stock'
+      ? []
+      : shop.items.map((i) => `- ${i.label} : ${i.quantity} ${i.unit || 'unité'} (à acheter)`);
 
   const household = ctx.constraints.members.map(
     (m) =>
@@ -218,16 +233,23 @@ export async function generateRecipes(params = {}) {
     'INVENTE des recettes originales : ne récite jamais un catalogue, crée des noms, des compositions et des instructions qui te sont propres. ' +
     'Réponds UNIQUEMENT avec ce JSON : {"recipes":[{"title":"nom inventé","subtitle":"phrase courte","time":30,"prep":10,"cook":20,"difficulty":"Facile","servings":' + servings + ',"calories":450,"protein":20,"cost":2.5,"allergens":[],"icon":"🍽️","tags":["tag1"],"ingredients":[{"name":"nom produit du stock ou classique","amount":2,"unit":"pièce"}],"instructions":["étape précise 1","étape précise 2","étape précise 3"]}]} ' +
     'RÈGLES : 3 recettes maximum ; ingrédients en quantités pour ' + servings + ' personnes ; ' +
+    (sourceMode === 'stock'
+      ? 'TOUS les ingrédients doivent être disponibles dans le stock ci-dessous (zéro achet) ; '
+      : sourceMode === 'courses'
+        ? 'Les ingrédients proviennent de la liste de courses ci-dessous (les achats à faire) ; '
+        : 'Utilise le stock ci-dessous et complète avec la liste de courses si besoin ; ') +
     'temps total réaliste (prep + cook ≤ time) ; instructions en 4 à 6 étapes concrètes et détaillées ; ' +
     'en priorité ce qui est signalé ⚠À MANGER VITE puis le reste du stock, sinon des ingrédients courants ; ' +
     'zéro allergène présent dans les allergies du foyer ; respecte les goûts et anti-goûts ; ' +
     'budget respecté ; moment = ' + moment + ' ; niveau de faim = ' + hunger + ' (faim → recette généreuse et rassasiante).';
 
   const user = [
-    'PARAMÈTRES : personnes=' + servings + ', moment=' + moment + ', faim=' + hunger + ', budget=' + budget,
-    '',
-    'STOCK RÉEL (à utiliser en priorité) :',
-    ...stockLines,
+    'PARAMÈTRES : personnes=' + servings + ', moment=' + moment + ', faim=' + hunger + ', budget=' + budget +
+      ', ingrédients=' + sourceMode,
+    ...(stockLines.length ? ['', 'STOCK RÉEL (à utiliser en priorité) :', ...stockLines] : []),
+    ...(shopLines.length
+      ? ['', 'LISTE DE COURSES (ingrédients déjà prévus à l’achat) :', ...shopLines]
+      : []),
     '',
     'PROFIL DU FOYER (contraintes absolues + préférences) :',
     ...(household.length ? household : ['- Aucun membre enregistré.']),
@@ -288,8 +310,8 @@ export async function generateRecipes(params = {}) {
     const result = db.run(
       `INSERT INTO ai_recipes
         (title, subtitle, time, prep, cook, difficulty, servings, calories, protein, cost,
-         allergens, icon, tags, ingredients, instructions, moment, hunger, budget, model)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         allergens, icon, tags, ingredients, instructions, moment, hunger, budget, model, source_mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       title,
       String(r.subtitle ?? '').trim().slice(0, 200),
       Number(r.time) || null,
@@ -308,7 +330,8 @@ export async function generateRecipes(params = {}) {
       moment,
       hunger,
       budget,
-      status.model
+      status.model,
+      sourceMode
     );
     saved.push(Number(result.lastInsertRowid));
   }

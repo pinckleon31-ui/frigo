@@ -9,6 +9,7 @@ import {
   updateMember,
   deleteMember,
   householdConstraints,
+  uploadPhoto,
 } from '../services/family.js';
 
 const router = Router();
@@ -31,6 +32,13 @@ router.post(
   '/',
   asyncHandler((req, res) => {
     res.status(201).json(createMember(req.body ?? {}));
+  })
+);
+
+router.post(
+  '/:id/photo',
+  asyncHandler((req, res) => {
+    res.json(uploadPhoto(Number(req.params.id), req.body?.photo));
   })
 );
 

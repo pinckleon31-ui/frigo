@@ -2394,3 +2394,58 @@ html[data-theme='dark'] .stock-status.is-red {
   .ticket-row { grid-template-columns: 24px 1fr 70px; }
   .ticket-row > *:nth-child(4), .ticket-row > *:nth-child(5), .ticket-row > *:nth-child(6) { grid-column: span 1; }
 }
+
+/* ============================================================
+   Liste de courses — design complet
+   ============================================================ */
+.shopping-list { display: flex; flex-direction: column; }
+.shopping-row {
+  display: grid;
+  grid-template-columns: 22px 38px minmax(150px, 1.7fr) 74px auto 34px;
+  gap: 12px; align-items: center;
+  padding: 11px 12px; border-radius: 14px;
+  border: 1px solid transparent;
+  transition: background .14s ease, border-color .14s ease;
+}
+.shopping-row:hover { background: var(--paper); border-color: var(--line); }
+.shopping-row + div > .quick-buy-bar { margin-top: -4px; }
+.shopping-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.shopping-info b { font-size: 13.5px; font-weight: 700; }
+.shopping-info small { font-size: 11.5px; color: var(--ink-soft); }
+.shopping-qty {
+  width: 70px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 9px; padding: 7px 8px; font-size: 13px; font-weight: 700;
+  font-family: inherit; text-align: center; color: var(--ink); outline: none;
+}
+.shopping-qty:focus { border-color: var(--sage); }
+.buy-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 12px; font-size: 12px; white-space: nowrap;
+}
+.shopping-row .icon-button { opacity: .5; }
+.shopping-row:hover .icon-button { opacity: 1; }
+
+/* Barre de progression « à acheter » */
+.shop-progress {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px;
+}
+.shop-progress .bar {
+  flex: 1; max-width: 260px; height: 7px; background: var(--paper-2);
+  border: 1px solid var(--line); border-radius: 999px; overflow: hidden;
+}
+.shop-progress .bar i {
+  display: block; height: 100%;
+  background: linear-gradient(90deg, var(--sage), #7fbf95);
+  border-radius: 999px; transition: width .3s ease;
+}
+.shop-progress span { font-size: 11.5px; color: var(--ink-soft); font-weight: 600; }
+
+/* ---------- Photo de profil ---------- */
+.large-avatar { overflow: hidden; }
+.large-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.large-avatar.small { width: 40px; height: 40px; font-size: 14px; }
+.photo-field { display: flex; flex-direction: column; gap: 7px; }
+.photo-field > span { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.photo-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.photo-pick { position: relative; overflow: hidden; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

@@ -3,6 +3,8 @@
  * Les allergies sont des contraintes ABSOLUTES pour l'assistant recettes.
  */
 import { db } from '../db/connection.js';
+import fs from 'node:fs';
+import path from 'node:path';
 import { httpError } from '../middleware/error.js';
 
 function parseList(value) {
@@ -51,6 +53,36 @@ export function createMember(data) {
     String(data.restrictions ?? '').trim() || null
   );
   return serialize(db.get('SELECT * FROM users WHERE id = ?', Number(r.lastInsertRowid)));
+}
+
+/**
+ * Photo de profil : data-URL base64 → fichier local sous server/data/uploads/
+ * (100 % local, rien ne quitte le PC). Retourne l'URL servie.
+ */
+export function uploadPhoto(id, dataUrl) {
+  const existing = db.get('SELECT * FROM users WHERE id = ? AND active = 1', id);
+  if (!existing) throw httpError(404, 'Membre introuvable.');
+  const m = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl ?? ''));
+  if (!m) throw httpError(400, 'Image invalide (JPEG, PNG ou WebP attendu).');
+  const ext = m[1] === 'png' ? 'png' : m[1] === 'webp' ? 'webp' : 'jpg';
+  if (m[2].length > 4_500_000) throw httpError(400, 'Image trop lourde (4 Mo max).');
+
+  const dir = path.join(process.cwd(), 'server', 'data', 'uploads');
+  fs.mkdirSync(dir, { recursive: true });
+  const filename = `profile-${Number(id)}-${Date.now()}.${ext}`;
+  fs.writeFileSync(path.join(dir, filename), Buffer.from(m[2], 'base64'));
+  const url = `/uploads/${filename}`;
+
+  // Ancienne photo remplacée
+  if (existing.photo && existing.photo.startsWith('/uploads/')) {
+    try {
+      fs.unlinkSync(path.join(process.cwd(), 'server', 'data', existing.photo));
+    } catch {
+      /* fichier déjà parti */
+    }
+  }
+  db.run('UPDATE users SET photo = ? WHERE id = ?', url, id);
+  return { id: Number(id), photo: url };
 }
 
 export function updateMember(id, data) {

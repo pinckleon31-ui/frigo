@@ -52,12 +52,55 @@ function normalize(value) {
  * Classe d'achat d'un produit sur les 180 derniers jours :
  * jamais / occasionnel / régulier / souvent / tout le temps.
  */
+/**
+ * Groupe d'« article » : même produit quelle que soit la marque
+ * (ex. « Cuisses de poulet Carrefour » et « Cuisses de poulet Leclerc »
+ * forment un seul article pour la récurrence et les rachats).
+ */
+export function similarProductIds(productId) {
+  const norm = (v) =>
+    String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  const p = db.get('SELECT name FROM products WHERE id = ?', productId);
+  if (!p) return [productId];
+  const target = norm(p.name);
+  const ids = [];
+  for (const r of db.all('SELECT id, name FROM products WHERE active = 1')) {
+    const n = norm(r.name);
+    if (n === target) {
+      ids.push(r.id); // même libellé → même article, quelle que soit la marque
+    } else {
+      // Variante de libellé uniquement si le nom court est significatif
+      // (≥ 8 caractères) et proche en longueur (ratio ≤ 1,8) :
+      // « Beurre » ≠ « Beurre de cacahuète », mais
+      // « Cuisses de poulet » = « Cuisses de poulet Leclerc ».
+      const [a, b] = n.length <= target.length ? [n, target] : [target, n];
+      if (a.length >= 8 && b.length / a.length <= 1.8 && b.includes(a)) ids.push(r.id);
+    }
+  }
+  if (!ids.includes(productId)) ids.push(productId);
+  return ids;
+}
+
+/** Stock total du groupe d'article (toutes marques confondues). */
+function groupStock(ids) {
+  const placeholders = ids.map(() => '?').join(',');
+  return Number(
+    db.get(
+      `SELECT COALESCE(SUM(quantity),0) AS t FROM lots
+       WHERE product_id IN (${placeholders}) AND quantity > 0`,
+      ...ids
+    ).t
+  );
+}
+
 export function computeRecurrence(productId, now = Date.now()) {
+  const ids = similarProductIds(productId);
+  const placeholders = ids.map(() => '?').join(',');
   const purchases = db.all(
     `SELECT created_at FROM movements
-     WHERE product_id = ? AND type = 'purchase'
+     WHERE product_id IN (${placeholders}) AND type = 'purchase'
      ORDER BY created_at DESC`,
-    productId
+    ...ids
   );
   const within = purchases.filter((p) => {
     const t = new Date(p.created_at.replace(' ', 'T') + 'Z').getTime();
@@ -361,16 +404,24 @@ export function generateShoppingList() {
   const skipped = [];
 
   for (const p of rows) {
-    if (existing.has(p.id)) {
-      skipped.push({ id: p.id, name: p.name, reason: 'déjà dans la liste' });
+    const group = similarProductIds(p.id);
+    if (group.some((id) => existing.has(id))) {
+      skipped.push({ id: p.id, name: p.name, reason: 'article déjà dans la liste (toutes marques)' });
       continue;
     }
 
     const rec = p.recurrence;
+    const gStock = groupStock(group);
     let reason = null;
     let qty = null;
 
-    if (p.status === 'red') {
+    if (p.status === 'red' && gStock > 0) {
+      skipped.push({ id: p.id, name: p.name, reason: 'un article similaire est encore en stock (autre marque)' });
+      continue;
+    } else if (p.status === 'orange' && gStock >= p.min_threshold) {
+      skipped.push({ id: p.id, name: p.name, reason: 'similaire suffisant en stock (autre marque)' });
+      continue;
+    } else if (p.status === 'red') {
       reason = 'stock critique';
       qty = Math.max(p.min_threshold, 1);
     } else if (p.status === 'orange') {
@@ -392,6 +443,7 @@ export function generateShoppingList() {
       quantity: qty,
       source: p.status === 'red' ? 'alert_red' : p.status === 'orange' ? 'alert_orange' : 'recurrence',
     });
+    for (const id of group) existing.add(id);
     added.push({
       id: item.id,
       name: p.name,

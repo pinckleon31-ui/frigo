@@ -265,6 +265,7 @@ function loadAiRecipes() {
       moment: r.moment,
       hunger: r.hunger,
       budget: r.budget,
+      source_mode: r.source_mode || 'both',
     };
   });
 }
