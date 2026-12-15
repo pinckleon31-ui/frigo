@@ -195,4 +195,5 @@ if (yaourt) {
 }
 
 console.log(`Terminé : ${created} produit(s) créé(s). Total produits actifs : ${db.all('SELECT id FROM products WHERE active = 1').length}.`);
-process.exit(0);
+// Pas de process.exit() : ce script est aussi importé par le handler Vercel
+// (api/index.js) — un exit tuerait la fonction serverless au démarrage.
