@@ -180,6 +180,32 @@ export default function Scanner() {
           detail: `${qty} ${foundProduct.unit} · ${stock.expiry_date} · ${locations.find((l) => String(l.id) === stock.location_id)?.name ?? ''}`,
         });
       } else {
+        // Anti-doublon : un produit au même nom normalisé existe déjà ?
+        // → lot sur ce produit + liaison du code (jamais un 2e produit)
+        const norm = (x) =>
+          String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const existing = products.find((p) => norm(p.name) === norm(meta.name));
+        if (existing) {
+          await apiSend('/api/lots', 'POST', {
+            product_id: existing.id,
+            location_id: Number(stock.location_id),
+            quantity: qty,
+            unit: existing.unit,
+            expiry_date: stock.expiry_date,
+          });
+          if (String(existing.barcode ?? '') !== creating.barcode) {
+            await apiSend(`/api/products/${existing.id}`, 'PUT', { barcode: creating.barcode });
+          }
+          setDone({
+            title: `✓ « ${existing.name} » déjà en stock — lot ajouté + code lié`,
+            detail: `${qty} ${existing.unit} · ${stock.expiry_date} · ${locName(stock.location_id)}`,
+          });
+          showToast('Produit existant détecté : aucun doublon créé.');
+          setStock({ ...EMPTY_STOCK });
+          notifyDataChanged();
+          apiGet('/api/products').then(setProducts).catch(() => {});
+          return;
+        }
         // Code inconnu → création du produit AVEC ses informations de stock
         await apiSend('/api/products', 'POST', {
           name: meta.name.trim(),
@@ -331,7 +357,7 @@ export default function Scanner() {
                 onChange={(e) => setBarcode(e.target.value)}
                 placeholder="3017620422003"
                 aria-label="Code-barres ou QR code"
-                inputMode="numeric"
+                autoComplete="off"
               />
               <button type="submit" className="primary-button">
                 <Search size={15} /> Rechercher
@@ -652,6 +678,20 @@ export default function Scanner() {
                         ))}
                       </select>
                     </label>
+
+                    {(() => {
+                      const nrm = (x) =>
+                        String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+                      const dup = meta.name.trim().length >= 2 && products.find((p) => nrm(p.name) === nrm(meta.name));
+                      return dup ? (
+                        <div className="sa-alert" style={{ background: 'var(--gold-soft)' }}>
+                          <small>
+                            ⚠ « {dup.name} » existe déjà : un lot sera ajouté à ce produit et le code
+                            lui sera lié — aucun doublon créé.
+                          </small>
+                        </div>
+                      ) : null;
+                    })()}
 
                     {formError && <div className="sa-alert sa-alert--error">{formError}</div>}
 
