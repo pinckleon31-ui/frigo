@@ -1,0 +1,23 @@
+# Dépendances
+node_modules/
+
+# Données locales (jamais commitées)
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Environnement
+.env
+
+# Build client
+client/dist/
+
+# Logs et OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Éditeurs
+.vscode/
+.idea/
