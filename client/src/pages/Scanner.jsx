@@ -41,6 +41,13 @@ export default function Scanner() {
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(null); // confirmation après ajout
   const [off, setOff] = useState({ state: 'idle', message: '' }); // Open Food Facts
+  // Diagnostic caméra : visible à l'écran pour savoir exactement ce qui bloque
+  const [diag, setDiag] = useState({
+    detectOk: 0,
+    detectKo: 0,
+    lastDetectError: '',
+    playing: false,
+  });
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -253,10 +260,13 @@ export default function Scanner() {
       });
       streamRef.current = stream;
       setCameraOn(true);
+      // Attendre 2 frames : le <video> passe de display:none à visible (React)
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const video = videoRef.current;
       if (!video) throw new Error('Élément vidéo absent du DOM.');
       video.srcObject = stream;
       await video.play();
+      setDiag((d) => ({ ...d, playing: true, detectOk: 0, detectKo: 0, lastDetectError: '' }));
 
       // Formats explicites (dont QR code) quand le navigateur les expose
       let detector;
@@ -270,18 +280,33 @@ export default function Scanner() {
         detector = new window.BarcodeDetector();
       }
 
+      let fails = 0;
       const tick = async () => {
         if (!streamRef.current) return;
         try {
           const codes = await detector.detect(video);
+          setDiag((d) => ({ ...d, detectOk: d.detectOk + 1 }));
           if (codes.length > 0) {
             const value = codes[0].rawValue;
             setBarcode(value);
             lookup(value);
             return; // lookup stoppe la caméra
           }
-        } catch {
-          /* image pas encore prête */
+        } catch (err) {
+          fails += 1;
+          setDiag((d) => ({
+            ...d,
+            detectKo: d.detectKo + 1,
+            lastDetectError: String(err?.message ?? err).slice(0, 120),
+          }));
+          // Si la détection échoue en permanence → ne pas rester muet
+          if (fails === 120) {
+            setCameraError(
+              `La détection ne démarre pas : ${err?.message ?? err}. Vérifiez que la page est ouverte dans Chrome ou Edge sur http://localhost:5173.`
+            );
+            stopCamera();
+            return;
+          }
         }
         requestAnimationFrame(tick);
       };
@@ -374,11 +399,45 @@ export default function Scanner() {
                 <Camera size={15} /> {cameraOn ? 'Arrêter la caméra' : 'Scanner avec la caméra'}
               </button>
             ) : (
-              <p className="sa-muted" style={{ fontSize: 11, marginTop: 12 }}>
-                La caméra nécessite Chrome ou Edge (BarcodeDetector). La saisie
-                manuelle fonctionne partout.
-              </p>
+              <div className="sa-alert" style={{ background: 'var(--gold-soft)', marginTop: 12 }}>
+                <span aria-hidden="true">📷</span>
+                <div>
+                  <b>Caméra de scan indisponible :</b>
+                  <br />
+                  <small>
+                    {!('BarcodeDetector' in window) &&
+                      '• Ce navigateur ne sait pas lire les codes-barres (BarcodeDetector absent). Utilisez Chrome ou Edge. '}
+                    {!window.isSecureContext &&
+                      '• Page non sécurisée (http://IP) : la caméra est bloquée. Ouvrez http://localhost:5173 sur l’ordinateur. '}
+                    {window.isSecureContext && 'BarcodeDetector' in window && window === window.top &&
+                      '• navigator.mediaDevices absent — redémarrez le navigateur. '}
+                    {window.isSecureContext && window !== window.top &&
+                      '• Page intégrée dans une iframe : le navigateur bloque la caméra. Ouvrez l’application dans un nouvel onglet. '}
+                    <br />
+                    La saisie manuelle ci-dessus fonctionne partout.
+                  </small>
+                </div>
+              </div>
             )}
+
+            {/* Diagnostic caméra (pour savoir exactement ce qui bloque) */}
+            <details style={{ marginTop: 10, fontSize: 11.5 }}>
+              <summary className="sa-muted" style={{ cursor: 'pointer' }}>
+                🔎 Diagnostic caméra
+              </summary>
+              <div className="sa-muted" style={{ marginTop: 6, lineHeight: 1.7 }}>
+                <div>BarcodeDetector : {'BarcodeDetector' in window ? '✓' : '✗ absent'}</div>
+                <div>
+                  Contexte sécurisé (HTTPS/localhost) : {window.isSecureContext ? '✓' : '✗ — caméra bloquée'}
+                </div>
+                <div>Dans une iframe : {window !== window.top ? '✗ oui (bloqué)' : '✓ non'}</div>
+                <div>Caméra ouverte : {cameraOn ? '✓' : '✗'}</div>
+                <div>
+                  Frames analysées : {diag.detectOk} ok / {diag.detectKo} erreur(s)
+                </div>
+                {diag.lastDetectError && <div>Dernière erreur : {diag.lastDetectError}</div>}
+              </div>
+            </details>
 
             {cameraError && (
               <div className="sa-alert sa-alert--error" style={{ marginTop: 12 }}>
