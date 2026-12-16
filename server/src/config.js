@@ -60,6 +60,8 @@ export const config = {
     : path.join(dataDir, 'stockai.db'),
   ollamaUrl: (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
   ollamaModel: process.env.OLLAMA_MODEL || 'qwen3:4b',
+  // Modèle de VISION local pour lire les tickets de caisse (jamais de service externe)
+  ollamaVisionModel: process.env.OLLAMA_VISION_MODEL || 'qwen2.5vl:3b',
   clientDist: path.join(rootDir, 'client', 'dist'),
 };
 

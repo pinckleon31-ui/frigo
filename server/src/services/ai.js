@@ -394,3 +394,102 @@ export async function fillShoppingWithAI() {
     list: getShoppingList(),
   };
 }
+
+
+/**
+ * Normalise la réponse JSON brute d'un ticket — testable sans Ollama.
+ * Règles : jamais d'invention (champ douteux → null + listedans `uncertain`),
+ * quantité toujours > 0, noms non vides.
+ */
+export function normalizeReceiptItems(raw) {
+  const list = Array.isArray(raw?.items) ? raw.items : Array.isArray(raw) ? raw : [];
+  const out = [];
+  for (const it of list.slice(0, 60)) {
+    if (!it || typeof it !== 'object') continue;
+    const name = String(it.name ?? it.label ?? '').trim();
+    if (!name || name.length < 2) continue;
+
+    const uncertain = Array.isArray(it.uncertain) ? it.uncertain.map(String) : [];
+    let quantity = Number(it.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) quantity = 1;
+    if (!Number.isFinite(quantity)) quantity = 1;
+
+    const price = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+
+    out.push({
+      name,
+      quantity: Math.round(quantity * 100) / 100,
+      unit_price: price(it.unit_price),
+      line_total: price(it.line_total),
+      uncertain: uncertain.filter((u) =>
+        ['quantity', 'unit_price', 'line_total', 'name'].includes(u)
+      ),
+    });
+  }
+  return out;
+}
+
+/**
+ * Analyse une photo de ticket avec le modèle de VISION local (Ollama).
+ * 100 % local : l'image ne quitte jamais la machine.
+ */
+export async function analyzeReceipt(imageBase64) {
+  const status = await getStatus();
+  if (!status.connected) {
+    throw httpError(
+      503,
+      "IA hors ligne : Ollama n'est pas joignable. Démarrez-le (ollama serve) pour analyser les tickets."
+    );
+  }
+  const visionModel = config.ollamaVisionModel;
+  const hasVision = (status.models ?? []).some((m) => m.startsWith(visionModel));
+  if (!hasVision) {
+    throw httpError(
+      503,
+      `Modèle de vision manquant : lancez « ollama pull ${visionModel} » puis réessayez.`
+    );
+  }
+
+  const data = await ollama('/api/chat', {
+    model: visionModel,
+    stream: false,
+    format: 'json',
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Tu lis des tickets de caisse de supermarché français. Réponds UNIQUEMENT avec ce JSON : ' +
+          '{"items":[{"name":"nom du produit","quantity":1,"unit_price":null,"line_total":null,"uncertain":[]}]} ' +
+          'RÈGLES ABSOLUES : ' +
+          "(1) ne JAMAIS inventer : si une information n'est pas lisible sur le ticket, mets null et ajoute le champ dans uncertain (parmi name, quantity, unit_price, line_total) ; " +
+          "(2) quantity = nombre d'unités achetées (nombre > 0, défaut 1 seulement si non lisible ET incertain) ; " +
+          '(3) unit_price = prix unitaire en euros, line_total = prix de la ligne en euros, null si non identifiable ; ' +
+          "(4) exclus les lignes TOTAL, TVA, CB, ESPÈCES, REMISE, MONNAIE, RENDU ; " +
+          '(5) noms de produits propres, sans prix ni quantité dans le nom.',
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Analyse ce ticket de caisse et retourne le JSON demandé.' },
+          { type: 'image', image: imageBase64 },
+        ],
+      },
+    ],
+    options: { temperature: 0 },
+  });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(data.message?.content ?? '');
+  } catch {
+    throw httpError(502, 'Réponse illisible du modèle de vision — réessayez avec une photo plus nette.');
+  }
+  const items = normalizeReceiptItems(parsed);
+  if (!items.length) {
+    throw httpError(422, 'Aucun article lisible sur cette photo — essayez plus nettement ou collez le texte.');
+  }
+  return { items, model: visionModel };
+}
