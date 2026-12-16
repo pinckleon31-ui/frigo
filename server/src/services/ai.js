@@ -195,6 +195,13 @@ export async function generateRecipes(params = {}) {
   const hunger = ['normal', 'faim'].includes(params.hunger) ? params.hunger : 'normal';
   const budget = ['€', '€€', '€€€'].includes(params.budget) ? params.budget : '€€';
   const sourceMode = ['stock', 'courses', 'both'].includes(params.source) ? params.source : 'both';
+  const time = ['court', 'moyen', 'libre'].includes(params.time) ? params.time : 'libre';
+  const timeRule =
+    time === 'court'
+      ? 'temps TOTAL ≤ 30 minutes (prep + cook, y compris les temps d’attente) ; '
+      : time === 'moyen'
+        ? 'temps TOTAL ≤ 60 minutes (prep + cook) ; '
+        : 'temps total réaliste (prep + cook ≤ time) ; ';
 
   const ctx = buildContext();
   const { listProductsWithStock } = await import('./stock.js');
@@ -239,14 +246,14 @@ export async function generateRecipes(params = {}) {
       : sourceMode === 'courses'
         ? 'Les ingrédients proviennent de la liste de courses ci-dessous (les achats à faire) ; '
         : 'Utilise le stock ci-dessous et complète avec la liste de courses si besoin ; ') +
-    'temps total réaliste (prep + cook ≤ time) ; instructions en 4 à 6 étapes concrètes et détaillées ; ' +
+    timeRule + 'instructions en 4 à 6 étapes concrètes et détaillées ; ' +
     'en priorité ce qui est signalé ⚠À MANGER VITE puis le reste du stock, sinon des ingrédients courants ; ' +
     'zéro allergène présent dans les allergies du foyer ; respecte les goûts et anti-goûts ; ' +
     'budget respecté ; moment = ' + moment + ' ; niveau de faim = ' + hunger + ' (faim → recette généreuse et rassasiante).';
 
   const user = [
     'PARAMÈTRES : personnes=' + servings + ', moment=' + moment + ', faim=' + hunger + ', budget=' + budget +
-      ', ingrédients=' + sourceMode,
+      ', temps=' + time + ', ingrédients=' + sourceMode,
     ...(stockLines.length ? ['', 'STOCK RÉEL (à utiliser en priorité) :', ...stockLines] : []),
     ...(shopLines.length
       ? ['', 'LISTE DE COURSES (ingrédients déjà prévus à l’achat) :', ...shopLines]

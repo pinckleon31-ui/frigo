@@ -69,7 +69,7 @@ export default function Recettes() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRecipes, setAiRecipes] = useState(null);
   const [rating, setRating] = useState(0);
-  const [params, setParams] = useState({ servings: 4, moment: 'soir', hunger: 'normal', budget: '€€', source: 'both' });
+  const [params, setParams] = useState({ servings: 4, moment: 'soir', hunger: 'normal', budget: '€€', source: 'both', time: 'libre' });
 
   const load = useCallback((s) => {
     apiGet(`/api/recipes?servings=${s ?? 4}`).then(setRecipes).catch((e) => showToast(e.message));
@@ -336,6 +336,24 @@ export default function Recettes() {
                   onClick={() => setParams({ ...params, budget: v })}
                 >
                   {v}
+                </button>
+              ))}
+            </fieldset>
+
+            <fieldset>
+              <legend>Temps de cuisine</legend>
+              {[
+                { v: 'court', label: '⚡ ≤ 30 min' },
+                { v: 'moyen', label: '⏲️ ≤ 1 h' },
+                { v: 'libre', label: '🕰️ sans limite' },
+              ].map((o) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  className={'param-chip' + (params.time === o.v ? ' on' : '')}
+                  onClick={() => setParams({ ...params, time: o.v })}
+                >
+                  {o.label}
                 </button>
               ))}
             </fieldset>
